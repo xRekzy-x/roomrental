@@ -32,8 +32,15 @@ public interface renterRepository extends JpaRepository<renter, String> {
         @Param("roomNumber") String roomNumber
     );
 
-    @Modifying
-    @Transactional
-    @Query(value = "DELETE FROM renter WHERE id = :id", nativeQuery = true)
-    void deleteRenterNative(@Param("id") String id);
+@Modifying
+@Transactional
+@Query(value = "INSERT INTO renter (id, full_name, cccd_number, phone, dob, room_number) VALUES (:id, :fullName, :cccdNumber, :phone, :dob, :roomNumber)", nativeQuery = true)
+void insertRenterNative(
+    @Param("id") String id,
+    @Param("fullName") String fullName,
+    @Param("cccdNumber") String cccdNumber,
+    @Param("phone") String phone,
+    @Param("dob") String dob,
+    @Param("roomNumber") String roomNumber
+);
 }

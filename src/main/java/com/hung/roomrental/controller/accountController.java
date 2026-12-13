@@ -1,11 +1,13 @@
 package com.hung.roomrental.controller;
 
 import com.hung.roomrental.entity.account;
+import com.hung.roomrental.entity.role;
 import com.hung.roomrental.entity.room;
+import com.hung.roomrental.repository.RoomRepository;
 import com.hung.roomrental.repository.accountRepository;
-import com.hung.roomrental.repository.roomRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,7 +21,10 @@ public class accountController {
     private accountRepository accountRepo;
 
     @Autowired
-    private roomRepository roomRepo;
+    private RoomRepository roomRepo;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @GetMapping
     public List<account> getAllAccounts() {
@@ -27,8 +32,33 @@ public class accountController {
     }
 
     @PostMapping
-    public account createAccount(@RequestBody account newAccount) {
-        return accountRepo.save(newAccount);
+    public ResponseEntity<?> createAccount(@RequestBody Map<String, Object> payload) {
+        String username = (String) payload.get("username");
+        String password = (String) payload.get("password");
+        String roleStr = (String) payload.get("role");
+        String roomNumber = (String) payload.get("roomNumber");
+
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            return ResponseEntity.badRequest().body("Tên đăng nhập và mật khẩu không được để trống.");
+        }
+
+        account newAccount = new account();
+        newAccount.setUsername(username.trim());
+        newAccount.setPassword(passwordEncoder.encode(password));
+        newAccount.setRole(role.valueOf(roleStr));
+
+        if (roomNumber != null && !roomNumber.isBlank()) {
+            room r = roomRepo.findById(roomNumber.trim()).orElse(null);
+            if (r == null) {
+                return ResponseEntity.badRequest().body("Phòng " + roomNumber + " không tồn tại!");
+            }
+            newAccount.setRoom(r);
+            newAccount.setRoomNumber(r.getRoomNumber());
+        } else {
+            newAccount.setRoom(null);
+        }
+
+        return ResponseEntity.ok(accountRepo.save(newAccount));
     }
 
     @DeleteMapping("/{id}")
@@ -39,27 +69,32 @@ public class accountController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
- @PutMapping("/{id}")
+    @PutMapping("/{id}")
     public ResponseEntity<?> updateAccount(
             @PathVariable Long id,
             @RequestBody Map<String, Object> payload) {
 
         return accountRepo.findById(id).map(acc -> {
-            acc.setUsername((String) payload.get("username"));
-            
+            acc.setUsername(((String) payload.get("username")).trim());
+
             String password = (String) payload.get("password");
             if (password != null && !password.isBlank()) {
-                acc.setPassword(password);
+                acc.setPassword(passwordEncoder.encode(password));
             }
-            
-            acc.setRole(com.hung.roomrental.entity.role.valueOf((String) payload.get("role")));
-            
-            String roomId = (String) payload.get("roomId");
-            if (roomId != null && !roomId.isBlank()) {
-                room r = roomRepo.findById(roomId).orElse(null);
+
+            acc.setRole(role.valueOf((String) payload.get("role")));
+
+            String roomNumber = (String) payload.get("roomNumber");
+            if (roomNumber != null && !roomNumber.isBlank()) {
+                room r = roomRepo.findById(roomNumber.trim()).orElse(null);
+                if (r == null) {
+                    return ResponseEntity.badRequest().body("Phòng " + roomNumber + " không tồn tại!");
+                }
                 acc.setRoom(r);
+                acc.setRoomNumber(r.getRoomNumber());
             } else {
                 acc.setRoom(null);
+                acc.setRoomNumber(null);
             }
 
             return ResponseEntity.ok(accountRepo.save(acc));

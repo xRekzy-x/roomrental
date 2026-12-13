@@ -20,8 +20,9 @@ public interface vehicleRepository extends JpaRepository<vehicle, String> {
     // ĐÃ SỬA: Thêm clearAutomatically và flushAutomatically để ép Hibernate xóa cache sau khi ghi
     @Modifying
     @Transactional
-    @Query(value = "INSERT INTO vehicle (plate_number, vehicle_type, room_number) VALUES (:plateNumber, :vehicleType, :roomNumber)", nativeQuery = true)
+    @Query(value = "INSERT INTO vehicle (id, plate_number, vehicle_type, room_number) VALUES (:id, :plateNumber, :vehicleType, :roomNumber)", nativeQuery = true)
     void insertVehicleNative(
+        @Param("id") String id,
         @Param("plateNumber") String plateNumber,
         @Param("vehicleType") String vehicleType,
         @Param("roomNumber") String roomNumber

@@ -31,7 +31,10 @@
             <button onclick="loadPreviousMonthFees()" class="btn btn-secondary">Load tháng trước</button>
             <button onclick="downloadAllInvoices()" class="btn" style="background-color: #4f46e5; color: white;">In tất cả</button>
             <button onclick="exportAsExcel()" class="btn" style="background-color: #10b981; color: white;">Xuất Excel</button>
-            <button onclick="triggerExcelImport()" class="btn" style="background-color: #2563eb; color: white;">Nhập Excel</button>
+            <button onclick="importExcel()" class="btn" style="background-color: #2563eb; color: white;">Nhập Excel</button>
+            <button type="button" class="btn btn-primary" onclick="openBulkMeterModal()">
+                ⚡ Đọc đồng hồ điện
+            </button>
             <input type="file" id="import-excel-file" accept=".csv" style="display: none;" onchange="handleExcelImport(event)">
         </div>
             <div class="table-wrapper">
@@ -41,6 +44,7 @@
                             <th style="width: 100px;">Số phòng</th>
                             <th style="width: 180px;">Số Điện Cũ</th>
                             <th style="width: 180px;">Số Điện Mới</th>
+                            <th style="width: 110px;">Ảnh đồng hồ</th>
                             <th style="width: 100px;">Đơn giá điện</th>
                             <th style="width: 110px;">Tiền nước khoán</th>
                             <th style="width: 190px;">Internet</th>
@@ -56,6 +60,80 @@
                 </table>
             </div>
         </div>
+        <!-- Modal Upload & Xem ảnh đồng hồ điện (Tích hợp Gemini AI đọc số) -->
+        <div id="meter-photo-modal" class="modal">
+            <div class="modal-content" style="max-width: 480px;">
+                <span class="close-btn" onclick="closeMeterModal()">&times;</span>
+                <h2 class="card-title" style="margin-bottom: 0.25rem;">
+                    Đồng hồ điện - Phòng <span id="meter-modal-room"></span>
+                </h2>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
+                    Kỳ thanh toán: <strong id="meter-modal-month"></strong>
+                </p>
+
+                <!-- Khung hiển thị ảnh hiện có hoặc preview ảnh mới chọn -->
+                <div id="meter-preview-box" style="margin-bottom: 1rem; text-align: center; background: #f8fafc; border: 1px dashed var(--border-color); border-radius: 8px; padding: 0.75rem;">
+                    <img id="meter-preview-img" src="" alt="Ảnh đồng hồ điện" style="max-width: 100%; max-height: 260px; border-radius: 6px; display: none; margin: 0 auto;">
+                    <p id="meter-no-img-text" style="font-size: 0.85rem; color: var(--text-muted); padding: 1.5rem 0;">Chưa có ảnh đồng hồ điện cho tháng này.</p>
+                    <p id="meter-ai-status" style="font-size: 0.8rem; font-weight: 600; margin-top: 0.5rem; display: none;"></p>
+                </div>
+
+                <form id="form-meter-photo" onsubmit="event.preventDefault(); uploadMeterPhoto();">
+                    <input type="hidden" id="meterModalRoomInput">
+                    <input type="hidden" id="meterModalRoomPriceInput">
+
+                    <div class="form-group">
+                        <label>Chỉ số điện ghi nhận trên đồng hồ (kWh) *</label>
+                        <input type="number" id="meterModalValueInput" required class="form-control" placeholder="AI tự điền hoặc nhập tay">
+                    </div>
+
+                    <div class="form-group">
+                        <label>Chọn hoặc chụp ảnh đồng hồ điện *</label>
+                        <input type="file" id="meterModalFileInput" accept="image/*" capture="environment" required class="form-control" onchange="previewSelectedMeterImage(event)">
+                    </div>
+
+                    <div id="form-meter-photo-error" class="form-error" role="alert"></div>
+                    <button type="submit" id="btn-submit-meter" class="btn btn-primary" style="margin-top: 0.5rem;">Lưu ảnh & Cập nhật số điện</button>
+                </form>
+            </div>
+        </div>
+
+<!-- Modal Tổng Hợp Đọc Đồng Hồ Điện Tất Cả Các Phòng -->
+<div id="bulkMeterReaderModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.7); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: #ffffff; width: 100%; max-width: 960px; max-height: 90vh; border-radius: 14px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); display: flex; flex-direction: column;">
+        
+        <!-- Thanh Header trên cùng cố định -->
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; flex-shrink: 0;">
+            <div>
+                <h3 style="margin: 0; font-size: 18px; color: #0f172a;">⚡ Tổng hợp chỉ số đồng hồ điện</h3>
+                <span id="bulkMeterMonthLabel" style="font-size: 12px; color: #64748b;">Kỳ thanh toán: --</span>
+            </div>
+            
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <button type="button" id="btnBulkAiFill" onclick="runBulkAiFill()" 
+                        style="background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);">
+                    ✨ ĐIỀN BẰNG AI
+                </button>
+                <button type="button" id="btnBulkSaveAll" onclick="saveAllBulkMeters()" 
+                        style="background: #10b981; color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer;">
+                    💾 Lưu tất cả
+                </button>
+                <button type="button" onclick="closeBulkMeterModal()" 
+                        style="background: #e2e8f0; color: #334155; border: none; width: 34px; height: 34px; border-radius: 8px; font-weight: bold; cursor: pointer;">
+                    ✕
+                </button>
+            </div>
+        </div>
+
+        <!-- Thanh trạng thái tổng -->
+        <div id="bulkMeterGlobalStatus" style="padding: 8px 20px; background: #f1f5f9; font-size: 13px; color: #334155; border-bottom: 1px solid #e2e8f0; display: none;"></div>
+
+        <!-- Danh sách cuộn tất cả các phòng -->
+        <div id="bulkMeterRoomsContainer" style="padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; background: #f8fafc;">
+            <!-- JS sẽ render từng hàng (Trái: Ảnh | Phải: Số phòng + Số điện) vào đây -->
+        </div>
+    </div>
+</div>     
     </main>
 
     <footer>

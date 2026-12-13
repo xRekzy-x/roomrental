@@ -6,7 +6,7 @@ import com.hung.roomrental.entity.renter;
 import com.hung.roomrental.entity.room;
 import com.hung.roomrental.repository.paymentRepository;
 import com.hung.roomrental.repository.renterRepository;
-import com.hung.roomrental.repository.roomRepository;
+import com.hung.roomrental.repository.RoomRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +33,7 @@ import java.math.BigDecimal;
 public class sepayWebhookController {
 
     @Autowired
-    private roomRepository roomRepo;
+    private RoomRepository roomRepo;
 
     @Autowired
     private paymentRepository paymentRepo;
@@ -45,7 +45,8 @@ public class sepayWebhookController {
     private utilityBillRepository utilityBillRepo;
 
     // Mã bảo mật tự chọn khớp với cấu hình trên SePay Dashboard
-    private final String API_KEY = "api_go_dau_hung_fabulous";
+    
+    private final String API_KEY = System.getenv("SEPAY_API_KEY");
 
     @GetMapping
     public List<payment> getAllPayments() {

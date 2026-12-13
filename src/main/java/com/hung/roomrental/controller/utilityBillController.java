@@ -3,7 +3,7 @@ package com.hung.roomrental.controller;
 import com.hung.roomrental.entity.utilityBill;
 import com.hung.roomrental.entity.room;
 import com.hung.roomrental.repository.utilityBillRepository;
-import com.hung.roomrental.repository.roomRepository;
+import com.hung.roomrental.repository.RoomRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +21,7 @@ public class utilityBillController {
     private utilityBillRepository billRepo;
 
     @Autowired
-    private roomRepository roomRepo;
+    private RoomRepository roomRepo;
 
     @GetMapping
     public List<utilityBill> getAllBills(@RequestParam(value = "month", required = false) String month) {

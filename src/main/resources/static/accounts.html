@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Room Rental - Tài khoản</title>
     <link rel="stylesheet" href="/css/style.css?v=3">
-    <script src="/js/app.js?v=4"></script>
-
+    <script src="/js/app.js?v=6"></script>
 </head>
 <body>
 
@@ -14,7 +13,6 @@
     <div class="nav-container"></div>
 
     <main>
-        <!-- Danh sách tài khoản rộng 100% -->
         <div class="card" style="width: 100%;">
             <div class="card-header-flex">
                 <div class="search-box-container">
@@ -33,7 +31,7 @@
                             <th>ID</th>
                             <th>Username</th>
                             <th>Vai trò</th>
-                            <th>Khách thuê ID</th>
+                            <th>Số phòng</th>
                             <th>Thao tác</th>
                         </tr>
                     </thead>
@@ -44,7 +42,7 @@
             </div>
         </div>
 
-        <!-- Hộp thoại nổi (Modal) cho Tài khoản -->
+        <!-- Modal Thêm Tài khoản -->
         <div id="account-modal" class="modal">
             <div class="modal-content">
                 <span class="close-btn" onclick="closeAccountModal()">&times;</span>
@@ -66,15 +64,16 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Khách thuê (Renter ID)</label>
-                        <input type="text" id="accountRenterId" class="form-control" placeholder="Bỏ trống nếu là ADMIN">
+                        <label>Số phòng</label>
+                        <input type="text" id="accountRoomNumber" class="form-control" placeholder="Bỏ trống nếu là ADMIN (VD: 101)">
                     </div>
                     <div id="form-account-error" class="form-error" role="alert"></div>
                     <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem;">Lưu tài khoản</button>
                 </form>
             </div>
         </div>
-        <!-- Hộp thoại nổi (Modal) cho việc Sửa Tài khoản -->
+
+        <!-- Modal Sửa Tài khoản -->
         <div id="editAccountModal" class="modal">
             <div class="modal-content">
                 <span class="close-btn" onclick="closeEditAccount()">&times;</span>
@@ -97,8 +96,8 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Khách thuê (Renter ID)</label>
-                        <input type="text" id="editAccountRenterId" class="form-control" placeholder="Bỏ trống nếu là ADMIN">
+                        <label>Số phòng</label>
+                        <input type="text" id="editAccountRoomNumber" class="form-control" placeholder="Bỏ trống nếu là ADMIN (VD: 101)">
                     </div>
                     <div id="edit-form-account-error" class="form-error" role="alert"></div>
                     <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem;">Lưu thay đổi</button>

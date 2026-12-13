@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Room Rental - Đăng nhập</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body style="justify-content: center; align-items: center; background: #f1f5f9;">
+
+    <div class="card" style="width: 100%; max-width: 400px; height: auto; padding: 2rem;">
+        <h2 style="text-align: center; color: var(--primary); margin-bottom: 0.5rem;">Room Rental Console</h2>
+        <p style="text-align: center; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem;">
+            Đăng nhập để quản lý hệ thống nhà trọ
+        </p>
+
+        <div id="login-alert" class="form-error" style="display: none;"></div>
+
+        <form method="POST" action="/api/auth/login">
+            <div class="form-group">
+                <label for="username">Tên đăng nhập</label>
+                <input type="text" id="username" name="username" required autofocus class="form-control" placeholder="Nhập username...">
+            </div>
+            <div class="form-group">
+                <label for="password">Mật khẩu</label>
+                <input type="password" id="password" name="password" required class="form-control" placeholder="Nhập mật khẩu...">
+            </div>
+            <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem;">Đăng nhập</button>
+        </form>
+    </div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const alertBox = document.getElementById('login-alert');
+        if (params.has('error')) {
+            alertBox.textContent = 'Sai tên đăng nhập hoặc mật khẩu (hoặc tài khoản không có quyền Quản trị)!';
+            alertBox.style.display = 'block';
+        } else if (params.has('logout')) {
+            alertBox.style.backgroundColor = 'var(--success-bg)';
+            alertBox.style.borderColor = 'var(--success)';
+            alertBox.style.color = 'var(--success)';
+            alertBox.textContent = 'Đã đăng xuất thành công.';
+            alertBox.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

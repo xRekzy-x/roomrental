@@ -74,18 +74,23 @@ function injectSharedHeaderAndNav() {
 
     // Nạp nội dung Header
     if (headerElement) {
-        headerElement.innerHTML = `
-            <button class="menu-toggle" onclick="toggleMobileMenu()">
-                <span class="bar"></span>
-                <span class="bar"></span>
-                <span class="bar"></span>
-            </button>
-            <div class="header-container">
-                <h1>Room Rental Console</h1>
-                <span class="badge">Spring Boot Backend</span>
-            </div>
-        `;
-    }
+            headerElement.innerHTML = `
+                <button class="menu-toggle" onclick="toggleMobileMenu()">
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                </button>
+                <div class="header-container">
+                    <h1>Room Rental Console</h1>
+                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                        <span class="badge">Spring Boot Backend</span>
+                        <a href="/api/auth/logout" class="btn" style="background: rgba(255,255,255,0.18); color: #fff; padding: 0.35rem 0.75rem; font-size: 0.8rem; text-decoration: none;">
+                            Đăng xuất
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
 
     // Nạp nội dung Navigation đi kèm nút 3 gạch cho Mobile
     if (navContainer) {
@@ -310,28 +315,6 @@ function closeAccountModal() {
         modal.style.display = 'none';
     }
 }
-async function openEditAccountModal(id) {
-    const modal = document.getElementById('editAccountModal');
-    if (modal) {
-        clearFormError('edit-form-account');
-        modal.style.display = 'flex';
-    }
-    try {
-        const res = await fetch(`${API_BASE}/accounts`);
-        if (!res.ok) throw new Error('Không thể tải thông tin tài khoản');
-        const accounts = await res.json();
-        const acc = accounts.find(item => String(item.id) === String(id));
-        if (!acc) return;
-
-        document.getElementById('editAccountId').value = acc.id;
-        document.getElementById('editUsername').value = acc.username || '';
-        document.getElementById('editPassword').value = ''; // Luôn để trống để điền mật khẩu mới khi đổi
-        document.getElementById('editRole').value = acc.role || 'RENTER';
-        document.getElementById('editAccountRenterId').value = acc.renter ? acc.renter.id : '';
-    } catch (err) {
-        log(err.message, true);
-    }
-}
 
 function closeEditAccount() {
     const modal = document.getElementById('editAccountModal');
@@ -341,34 +324,6 @@ function closeEditAccount() {
     }
 }
 
-async function saveAccount() {
-    clearFormError('edit-form-account');
-    const id = document.getElementById('editAccountId').value;
-    const payload = {
-        username: document.getElementById('editUsername').value.trim(),
-        password: document.getElementById('editPassword').value.trim() || null,
-        role: document.getElementById('editRole').value,
-        renterId: document.getElementById('editAccountRenterId').value.trim() || null
-    };
-
-    try {
-        const res = await fetch(`${API_BASE}/accounts/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (!res.ok) {
-            const errorText = await res.text();
-            throw new Error(errorText || 'Không thể cập nhật thông tin tài khoản');
-        }
-        log(`Cập nhật thành công tài khoản ID: ${id}!`);
-        closeEditAccount();
-        fetchAccounts();
-    } catch (err) {
-        showFormError('edit-form-account', err.message);
-        log(err.message, true);
-    }
-}
 
 // Đóng bất kỳ Modal nào khi click ra vùng trống bên ngoài
 window.addEventListener('click', (e) => {
@@ -383,6 +338,8 @@ window.addEventListener('click', (e) => {
     const editAccountModal = document.getElementById('editAccountModal');
     const assignRoomModal = document.getElementById('assignRoomModal');
     const roomDetailModal = document.getElementById('room-detail-modal');
+    const meterPhotoModal = document.getElementById('meter-photo-modal');
+    
 
     if (e.target === roomModal) closeRoomModal();
     if (e.target === renterModal) closeRenterModal();
@@ -395,6 +352,7 @@ window.addEventListener('click', (e) => {
     if (e.target === editAccountModal) closeEditAccount();
     if (e.target === assignRoomModal) closeAssignRoomModal();
     if (e.target === roomDetailModal) closeRoomDetailModal();
+    if (e.target === meterPhotoModal) closeMeterModal();
 });
 
 // --- QUẢN LÝ PHÒNG TRỌ (ROOMS API) ---
@@ -533,7 +491,30 @@ async function openRoomDetailModal(roomNumber) {
         } else {
             vehiclesTbody.innerHTML = '<tr><td colspan="2" style="text-align:center; color: var(--text-muted);">Không có phương tiện nào.</td></tr>';
         }
-
+        const metersTbody = document.getElementById('detail-meters-tbody');
+        if (metersTbody) {
+            metersTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;">Đang tải...</td></tr>';
+            const meterRes = await fetch(`${API_BASE}/rooms/${roomNumber}/electric-meters`);
+            if (meterRes.ok) {
+                const meters = await meterRes.json();
+                metersTbody.innerHTML = '';
+                if (meters.length > 0) {
+                    meters.forEach(m => {
+                        metersTbody.innerHTML += `
+                            <tr>
+                                <td style="font-family: monospace; font-weight: 600;">${m.billingMonth}</td>
+                                <td style="font-family: monospace;">${m.meterValue}</td>
+                                <td>
+                                    <a href="${m.imageUrl}" target="_blank" class="btn btn-secondary" style="font-size: 0.75rem; padding: 2px 8px;">Xem ảnh</a>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                } else {
+                    metersTbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color: var(--text-muted);">Chưa có ảnh đồng hồ nào.</td></tr>';
+                }
+            }
+        }
     } catch (err) {
         log(err.message, true);
     }
@@ -794,12 +775,13 @@ async function fetchAccounts() {
         if (!tbody) return;
         tbody.innerHTML = '';
         accounts.forEach(acc => {
+            const roomNum = acc.roomNumber || (acc.room ? acc.room.roomNumber : '-');
             tbody.innerHTML += `
                 <tr>
                     <td style="font-family: monospace;">${acc.id}</td>
                     <td style="font-weight: 600;">${acc.username}</td>
                     <td><span class="status-tag" style="background-color: #e0f2fe; color: #0369a1;">${acc.role}</span></td>
-                    <td style="font-weight: bold; font-family: monospace;">${acc.renter ? acc.renter.id : '-'}</td>
+                    <td style="font-weight: bold; font-family: monospace;">${roomNum}</td>
                     <td>
                         <button onclick="deleteAccount(${acc.id})" class="btn btn-danger">Xoá</button>
                         <button onclick="openEditAccountModal('${acc.id}')" class="btn btn-warning">Sửa</button>
@@ -817,12 +799,11 @@ async function createAccount(e) {
     e.preventDefault();
     clearFormError('form-account');
 
-    const renterId = document.getElementById('accountRenterId').value;
     const payload = {
-        username: document.getElementById('username').value,
+        username: document.getElementById('username').value.trim(),
         password: document.getElementById('password').value,
         role: document.getElementById('role').value,
-        renter: document.getElementById('accountRenterId').value
+        roomNumber: document.getElementById('accountRoomNumber').value.trim() || null
     };
 
     try {
@@ -841,13 +822,62 @@ async function createAccount(e) {
         fetchAccounts();
     } catch (err) {
         let message = errorHandler(err);
-
         showFormError('form-account', message);
- 
         log(message, true);
     }
 }
 
+async function openEditAccountModal(id) {
+    const modal = document.getElementById('editAccountModal');
+    if (modal) {
+        clearFormError('edit-form-account');
+        modal.style.display = 'flex';
+    }
+    try {
+        const res = await fetch(`${API_BASE}/accounts`);
+        if (!res.ok) throw new Error('Không thể tải thông tin tài khoản');
+        const accounts = await res.json();
+        const acc = accounts.find(item => String(item.id) === String(id));
+        if (!acc) return;
+
+        document.getElementById('editAccountId').value = acc.id;
+        document.getElementById('editUsername').value = acc.username || '';
+        document.getElementById('editPassword').value = '';
+        document.getElementById('editRole').value = acc.role || 'RENTER';
+        document.getElementById('editAccountRoomNumber').value = acc.roomNumber || (acc.room ? acc.room.roomNumber : '');
+    } catch (err) {
+        log(err.message, true);
+    }
+}
+
+async function saveAccount() {
+    clearFormError('edit-form-account');
+    const id = document.getElementById('editAccountId').value;
+    const payload = {
+        username: document.getElementById('editUsername').value.trim(),
+        password: document.getElementById('editPassword').value.trim() || null,
+        role: document.getElementById('editRole').value,
+        roomNumber: document.getElementById('editAccountRoomNumber').value.trim() || null
+    };
+
+    try {
+        const res = await fetch(`${API_BASE}/accounts/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+            const errorText = await res.text();
+            throw new Error(errorText || 'Không thể cập nhật thông tin tài khoản');
+        }
+        log(`Cập nhật thành công tài khoản ID: ${id}!`);
+        closeEditAccount();
+        fetchAccounts();
+    } catch (err) {
+        showFormError('edit-form-account', err.message);
+        log(err.message, true);
+    }
+}
 async function deleteAccount(id) {
     if (!confirm(`Xoá tài khoản ID ${id}?`)) return;
     try {
@@ -1324,6 +1354,17 @@ async function fetchUtilityBills() {
         const billMap = {};
         bills.forEach(b => { billMap[b.roomNumber] = b; });
 
+        // 3. Lấy thông tin ảnh đồng hồ điện của từng phòng trong kỳ này (PHẢI đặt trước vòng lặp)
+        const meterMap = {};
+        await Promise.all(rooms.map(async (r) => {
+            try {
+                const mRes = await fetch(`${API_BASE}/rooms/${r.roomNumber}/electric-meters/${month}`);
+                if (mRes.ok) {
+                    meterMap[r.roomNumber] = await mRes.json();
+                }
+            } catch (_) {}
+        }));
+
         const tbody = document.getElementById('table-bills-body');
         if (!tbody) return;
         tbody.innerHTML = '';
@@ -1333,7 +1374,8 @@ async function fetchUtilityBills() {
 
         for (const r of rooms) {
             const b = billMap[r.roomNumber];
-            
+            const meterData = meterMap[r.roomNumber];
+
             let oldElec = 0;
             let newElec = 0;
             let elecFee = 3500;
@@ -1342,7 +1384,7 @@ async function fetchUtilityBills() {
             let washingMachineFee = 50000;
             let otherFee = 0;
             let note = '';
-            let totalAmount = r.price; // Mặc định bằng giá phòng cơ bản
+            let totalAmount = r.price;
             let isCreated = false;
             let billId = null;
 
@@ -1359,33 +1401,49 @@ async function fetchUtilityBills() {
                 isCreated = true;
                 billId = b.id;
             } else {
-                // Nếu chưa có hóa đơn trong kỳ, tự động tải số điện mới của kỳ trước làm số cũ kỳ này
                 try {
                     const suggestRes = await fetch(`${API_BASE}/utility-bills/suggest-previous/${r.roomNumber}?month=${month}`);
                     if (suggestRes.ok) {
                         const suggestData = await suggestRes.json();
                         oldElec = suggestData.oldElectricity || 0;
-                        newElec = oldElec; // Đặt mặc định số mới bằng số cũ để tiện nhập tăng lên
                     }
                 } catch (e) {
                     console.error("Lỗi lấy chỉ số cũ tự động cho phòng " + r.roomNumber, e);
                 }
+                // Nếu đã có ảnh đồng hồ điện của kỳ này thì ưu tiên lấy chỉ số từ ảnh, ngược lại lấy bằng số cũ
+                newElec = meterData ? meterData.meterValue : oldElec;
+                const elecCost = Math.max(0, newElec - oldElec) * elecFee;
+                totalAmount = r.price + elecCost + waterFee + internetFee + washingMachineFee + otherFee;
             }
 
-            // Render dòng nhập liệu trực tiếp
+            // Render dòng nhập liệu trực tiếp (đúng thứ tự cột với <thead>)
             tbody.innerHTML += `
                 <tr id="row-${r.roomNumber}" style="${!isCreated ? 'background-color: #fffdf5;' : ''}">
                     <td data-label="Số phòng" style="font-weight: bold; font-family: monospace;">
                         ${r.roomNumber}
                     </td>
-                    <td data-label="Số Điện (Cũ)">
+                    <td data-label="Số Điện Cũ">
                         <div style="display: flex; gap: 4px; align-items: center;">
                             <input type="number" class="inline-input" id="old-${r.roomNumber}" value="${oldElec}" oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})" style="width: 70px;">
                         </div>
                     </td>
-                    <td data-label="Số Điện (Cũ)">
+                    <td data-label="Số Điện Mới">
                         <div style="display: flex; gap: 4px; align-items: center;">
                             <input type="number" class="inline-input" id="new-${r.roomNumber}" value="${newElec}" oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})" style="width: 70px;">
+                        </div>
+                    </td>
+                    <td data-label="Ảnh đồng hồ">
+                        <div style="display: flex; gap: 4px; align-items: center; justify-content: center;">
+                            ${meterData
+                                ? `<a href="${meterData.imageUrl}" target="_blank" title="Xem ảnh gốc">
+                                       <img src="${meterData.imageUrl}" alt="ĐH ${r.roomNumber}" style="width: 34px; height: 34px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border-color);">
+                                   </a>`
+                                : ''}
+                            <button onclick="openMeterModal('${r.roomNumber}', ${r.price}, ${meterData ? `'${meterData.imageUrl}'` : 'null'}, ${meterData ? meterData.meterValue : 'null'})"
+                                    class="btn btn-secondary"
+                                    style="font-size: 0.72rem; padding: 4px 6px;">
+                                ${meterData ? 'Đổi ảnh' : '+ Ảnh'}
+                            </button>
                         </div>
                     </td>
                     <td data-label="Đơn giá điện">
@@ -1398,17 +1456,17 @@ async function fetchUtilityBills() {
                             <input type="number" class="inline-input" id="waterFee-${r.roomNumber}" value="${waterFee}" oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})" style="width: 85px;">
                         </div>
                     </td>
-                    <td data-label="Internet / Máy giặt">
+                    <td data-label="Internet">
                         <div style="display: flex; gap: 4px; align-items: center;">
                             <input type="number" class="inline-input" id="internet-${r.roomNumber}" value="${internetFee}" oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})" style="width: 85px;">
                         </div>
                     </td>
-                    <td data-label="Internet / Máy giặt">
+                    <td data-label="Máy giặt">
                         <div style="display: flex; gap: 4px; align-items: center;">
                             <input type="number" class="inline-input" id="wash-${r.roomNumber}" value="${washingMachineFee}" oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})" style="width: 80px;">
                         </div>
                     </td>
-                    <td data-label="Phát sinh khác">
+                    <td data-label="Rác/VS/Điện chung">
                         <div style="display: flex; gap: 4px; align-items: center;">
                             <input type="number" class="inline-input" id="other-${r.roomNumber}" value="${otherFee}" oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})" style="width: 80px;">
                         </div>
@@ -1427,6 +1485,7 @@ async function fetchUtilityBills() {
                 </tr>
             `;
         }
+
         log(`Đã nạp bảng tính trực tiếp cho ${rooms.length} phòng.`);
     } catch (err) {
         log(err.message, true);
@@ -1947,3 +2006,466 @@ async function handleExcelImport(event) {
     // Đọc tệp tin dưới dạng mã hóa UTF-8 để bảo toàn phông chữ tiếng Việt
     reader.readAsText(file, "UTF-8");
 }
+function openMeterModal(roomNumber, roomPrice, existingImageUrl, existingMeterValue) {
+    const modal = document.getElementById('meter-photo-modal');
+    if (!modal) return;
+
+    const aiStatus = document.getElementById('meter-ai-status');
+    if (aiStatus) aiStatus.style.display = 'none';
+
+    const month = document.getElementById('bill-month-select').value;
+    clearFormError('form-meter-photo');
+    document.getElementById('form-meter-photo').reset();
+
+    document.getElementById('meter-modal-room').textContent = roomNumber;
+    document.getElementById('meter-modal-month').textContent = month;
+    document.getElementById('meterModalRoomInput').value = roomNumber;
+    document.getElementById('meterModalRoomPriceInput').value = roomPrice;
+
+    // Ưu tiên lấy số điện từ DB đồng hồ, nếu chưa có thì lấy số đang gõ trên bảng
+    const currentInputVal = document.getElementById(`new-${roomNumber}`)?.value || 0;
+    document.getElementById('meterModalValueInput').value = existingMeterValue !== null ? existingMeterValue : currentInputVal;
+
+    const imgEl = document.getElementById('meter-preview-img');
+    const noImgText = document.getElementById('meter-no-img-text');
+
+    if (existingImageUrl) {
+        imgEl.src = existingImageUrl;
+        imgEl.style.display = 'block';
+        noImgText.style.display = 'none';
+    } else {
+        imgEl.src = '';
+        imgEl.style.display = 'none';
+        noImgText.style.display = 'block';
+    }
+
+    modal.style.display = 'flex';
+}
+
+function closeMeterModal() {
+    const modal = document.getElementById('meter-photo-modal');
+    if (modal) {
+        clearFormError('form-meter-photo');
+        modal.style.display = 'none';
+    }
+}
+
+async function previewSelectedMeterImage(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const imgEl = document.getElementById('meter-preview-img');
+    const noImgText = document.getElementById('meter-no-img-text');
+    const aiStatus = document.getElementById('meter-ai-status');
+    const valueInput = document.getElementById('meterModalValueInput');
+    const roomNumber = document.getElementById('meterModalRoomInput').value;
+
+    // 1. Hiển thị ảnh preview ngay lập tức
+    imgEl.src = URL.createObjectURL(file);
+    imgEl.style.display = 'block';
+    noImgText.style.display = 'none';
+
+    // 2. Gọi Gemini API qua backend để tự động đọc số điện
+    if (aiStatus) {
+        aiStatus.style.display = 'block';
+        aiStatus.style.color = 'var(--primary)';
+        aiStatus.textContent = '✨ Gemini AI đang đọc chỉ số trên đồng hồ...';
+    }
+
+    const formData = new FormData();
+    formData.append('image', file);
+
+    try {
+        const res = await fetch(`${API_BASE}/rooms/${roomNumber}/electric-meters/ai-recognize`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.error || 'Không thể nhận diện tự động');
+        }
+
+        if (data.meterValue !== '' && data.meterValue !== null && data.meterValue !== undefined) {
+            valueInput.value = data.meterValue;
+            if (aiStatus) {
+                aiStatus.style.color = 'var(--success)';
+                aiStatus.textContent = `✅ AI đã đọc được chỉ số: ${data.meterValue} kWh (Vui lòng kiểm tra lại trước khi lưu)`;
+            }
+            log(`Gemini AI nhận diện chỉ số phòng ${roomNumber}: ${data.meterValue} kWh`);
+        } else {
+            if (aiStatus) {
+                aiStatus.style.color = 'var(--warning)';
+                aiStatus.textContent = '⚠️ AI chưa đọc rõ số trên ảnh, bạn vui lòng nhập tay nhé.';
+            }
+        }
+    } catch (err) {
+        if (aiStatus) {
+            aiStatus.style.color = 'var(--danger)';
+            aiStatus.textContent = '❌ Lỗi đọc tự động: ' + err.message;
+        }
+        log(err.message, true);
+    }
+}
+
+async function uploadMeterPhoto() {
+    clearFormError('form-meter-photo');
+
+    const roomNumber = document.getElementById('meterModalRoomInput').value;
+    const roomPrice = parseFloat(document.getElementById('meterModalRoomPriceInput').value) || 0;
+    const billingMonth = document.getElementById('bill-month-select').value;
+    const meterValue = document.getElementById('meterModalValueInput').value;
+    const fileInput = document.getElementById('meterModalFileInput');
+    const submitBtn = document.getElementById('btn-submit-meter');
+
+    if (!fileInput.files || fileInput.files.length === 0) {
+        showFormError('form-meter-photo', 'Vui lòng chọn hoặc chụp ảnh đồng hồ điện.');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('billingMonth', billingMonth);
+    formData.append('meterValue', meterValue);
+    formData.append('image', fileInput.files[0]);
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Đang tải ảnh lên...';
+
+    try {
+        const res = await fetch(`${API_BASE}/rooms/${roomNumber}/electric-meters`, {
+            method: 'POST',
+            body: formData
+        });
+
+        if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'Không thể tải ảnh đồng hồ điện lên.');
+        }
+
+        const saved = await res.json();
+        log(`Đã lưu ảnh đồng hồ điện phòng ${roomNumber} kỳ ${billingMonth} (Chỉ số: ${saved.meterValue}).`);
+
+        // Đồng bộ luôn chỉ số điện mới vào dòng hóa đơn tương ứng và tính lại tiền
+        const newElecInput = document.getElementById(`new-${roomNumber}`);
+        if (newElecInput) {
+            newElecInput.value = saved.meterValue;
+            recalculateInlineRow(roomNumber, roomPrice);
+        }
+
+        closeMeterModal();
+        fetchUtilityBills();
+    } catch (err) {
+        showFormError('form-meter-photo', err.message);
+        log(err.message, true);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Lưu ảnh & Cập nhật số điện';
+    }
+}
+// Lưu trữ file ảnh mới chọn theo từng phòng: { "101": File, "102": File }
+let bulkNewFiles = {};
+// Lưu trữ dữ liệu hiện tại của từng phòng: { "101": { existingImageUrl, oldElectric, meterValue } }
+let bulkRoomStates = {};
+
+
+async function openBulkMeterModal() {
+    const modal = document.getElementById('bulkMeterReaderModal');
+    const container = document.getElementById('bulkMeterRoomsContainer');
+    const globalStatus = document.getElementById('bulkMeterGlobalStatus');
+    if (!modal || !container) return;
+
+    bulkNewFiles = {};
+    bulkRoomStates = {};
+    globalStatus.style.display = 'none';
+
+    const monthInput = document.getElementById('bill-month-select') || document.querySelector('input[type="month"]');
+    const billingMonth = monthInput && monthInput.value ? monthInput.value : new Date().toISOString().slice(0, 7);
+    document.getElementById('bulkMeterMonthLabel').textContent = `Kỳ thanh toán: ${billingMonth}`;
+
+    container.innerHTML = '<div style="text-align:center; padding: 30px; color:#64748b;">⏳ Đang tải danh sách tất cả các phòng...</div>';
+    modal.style.display = 'flex';
+
+    try {
+        // 1. Tải danh sách tất cả các phòng
+        const roomsRes = await fetch(`${API_BASE}/rooms`);
+        if (!roomsRes.ok) throw new Error('Không thể tải danh sách phòng từ máy chủ');
+        const rooms = await roomsRes.json();
+
+        if (!Array.isArray(rooms) || rooms.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding: 30px; color:#ef4444;">Chưa có phòng nào trong hệ thống.</div>';
+            return;
+        }
+
+        rooms.sort((a, b) => String(a.roomNumber).localeCompare(String(b.roomNumber), undefined, { numeric: true }));
+
+        // 2. Lấy danh sách hóa đơn hiện tại của kỳ này (nếu đã lập) để lấy oldElectricity
+        const billsRes = await fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(billingMonth)}`);
+        const bills = billsRes.ok ? await billsRes.json() : [];
+        const billMap = {};
+        bills.forEach(b => { billMap[b.roomNumber] = b; });
+
+        // 3. Lấy dữ liệu ảnh đồng hồ + chỉ số điện cũ cho từng phòng
+        await Promise.all(rooms.map(async (room) => {
+            const rNum = room.roomNumber;
+            let oldElec = null;
+
+            if (billMap[rNum] && billMap[rNum].oldElectricity !== null && billMap[rNum].oldElectricity !== undefined) {
+                oldElec = billMap[rNum].oldElectricity;
+            } else {
+                try {
+                    const suggestRes = await fetch(`${API_BASE}/utility-bills/suggest-previous/${encodeURIComponent(rNum)}?month=${encodeURIComponent(billingMonth)}`);
+                    if (suggestRes.ok) {
+                        const suggestData = await suggestRes.json();
+                        oldElec = suggestData.oldElectricity ?? 0;
+                    }
+                } catch (_) {}
+            }
+
+            bulkRoomStates[rNum] = {
+                roomNumber: rNum,
+                existingImageUrl: null,
+                meterValue: '',
+                oldElectric: oldElec
+            };
+
+            try {
+                const mRes = await fetch(`${API_BASE}/rooms/${encodeURIComponent(rNum)}/electric-meters/${encodeURIComponent(billingMonth)}`);
+                if (mRes.ok) {
+                    const mData = await mRes.json();
+                    bulkRoomStates[rNum].existingImageUrl = mData.imageUrl || null;
+                    bulkRoomStates[rNum].meterValue = mData.meterValue ?? '';
+                }
+            } catch (_) {}
+        }));
+
+        // 4. Render từng dòng: Trái = Ảnh + Chụp ảnh | Phải = Số phòng + Số điện mới + Số điện cũ
+        container.innerHTML = rooms.map(room => {
+            const rNum = room.roomNumber;
+            const state = bulkRoomStates[rNum];
+            const hasImg = Boolean(state.existingImageUrl);
+            const oldElecText = (state.oldElectric !== null && state.oldElectric !== undefined)
+                ? `${state.oldElectric} kWh`
+                : 'Chưa có dữ liệu';
+
+            return `
+            <div id="bulk-row-${rNum}" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; align-items: center;">
+
+                <!-- NỬA BÊN TRÁI: Ảnh đồng hồ điện + Mục chụp ảnh -->
+                <div style="border: 2px dashed #cbd5e1; border-radius: 10px; background: #f8fafc; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; position: relative;">
+                    <img id="bulk-img-${rNum}" src="${hasImg ? state.existingImageUrl : ''}" alt="Đồng hồ phòng ${rNum}"
+                         style="display: ${hasImg ? 'block' : 'none'}; max-width: 100%; max-height: 160px; object-fit: contain; border-radius: 6px; margin-bottom: 8px;" />
+
+                    <div id="bulk-placeholder-${rNum}" style="display: ${hasImg ? 'none' : 'block'}; text-align: center; color: #94a3b8; margin-bottom: 8px;">
+                        <div style="font-size: 28px;">📷</div>
+                        <div style="font-size: 13px;">Chưa có ảnh đồng hồ</div>
+                    </div>
+
+                    <label for="bulk-file-${rNum}"
+                           style="background: #ffffff; border: 1px solid #cbd5e1; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #1e293b; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                        📸 ${hasImg ? 'Chụp / Đổi ảnh khác' : 'Chụp / Chọn ảnh'}
+                    </label>
+                    <input type="file" id="bulk-file-${rNum}" accept="image/*" capture="environment" style="display: none;"
+                           onchange="handleBulkRowFileSelect(event, '${rNum}')" />
+                </div>
+
+                <!-- NỬA BÊN PHẢI: Số phòng + Số điện + Hàng nhỏ ghi số điện cũ -->
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 13px; color: #64748b; font-weight: 600;">SỐ PHÒNG</span>
+                        <span style="background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 16px; padding: 4px 12px; border-radius: 6px; border: 1px solid #bfdbfe;">
+                            Phòng ${rNum}
+                        </span>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">
+                            Chỉ số điện mới (kWh)
+                        </label>
+                        <input type="number" id="bulk-val-${rNum}" value="${state.meterValue}" placeholder="Nhập chỉ số kWh..."
+                               style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 18px; font-weight: 700; color: #0f172a; box-sizing: border-box;" />
+                        <div style="margin-top: 5px; font-size: 12px; color: #64748b;">
+                            Chỉ số điện cũ: <strong style="color: #0f172a; font-family: monospace;">${oldElecText}</strong>
+                        </div>
+                    </div>
+
+                    <div id="bulk-status-${rNum}" style="font-size: 12px; min-height: 18px; color: #64748b;">
+                        ${hasImg ? 'Đã có ảnh đồng hồ trên hệ thống' : 'Chưa có ảnh — bấm Chụp / Chọn ảnh bên trái'}
+                    </div>
+                </div>
+
+            </div>`;
+        }).join('');
+
+    } catch (err) {
+        container.innerHTML = `<div style="text-align:center; padding: 30px; color:#ef4444;">❌ Lỗi tải danh sách phòng: ${err.message}</div>`;
+    }
+}
+
+function closeBulkMeterModal() {
+    const modal = document.getElementById('bulkMeterReaderModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function handleBulkRowFileSelect(event, roomNumber) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    bulkNewFiles[roomNumber] = file;
+
+    const imgEl = document.getElementById(`bulk-img-${roomNumber}`);
+    const placeholderEl = document.getElementById(`bulk-placeholder-${roomNumber}`);
+    const statusEl = document.getElementById(`bulk-status-${roomNumber}`);
+
+    imgEl.src = URL.createObjectURL(file);
+    imgEl.style.display = 'block';
+    placeholderEl.style.display = 'none';
+    statusEl.innerHTML = '<span style="color:#2563eb;">Đã chọn ảnh mới. Bấm <b>ĐIỀN BẰNG AI</b> ở trên để đọc số.</span>';
+}
+
+async function runBulkAiFill() {
+    const btnAi = document.getElementById('btnBulkAiFill');
+    const globalStatus = document.getElementById('bulkMeterGlobalStatus');
+    const roomNumbers = Object.keys(bulkRoomStates);
+
+    const roomsWithImages = roomNumbers.filter(rNum => bulkNewFiles[rNum] || bulkRoomStates[rNum].existingImageUrl);
+
+    if (roomsWithImages.length === 0) {
+        globalStatus.style.display = 'block';
+        globalStatus.innerHTML = '<span style="color:#ef4444;">⚠️ Chưa có phòng nào có ảnh đồng hồ để AI đọc!</span>';
+        return;
+    }
+
+    btnAi.disabled = true;
+    btnAi.style.opacity = '0.7';
+    globalStatus.style.display = 'block';
+    globalStatus.innerHTML = `<span style="color:#2563eb;">✨ Gemini AI đang quét chỉ số cho ${roomsWithImages.length} phòng có ảnh...</span>`;
+
+    let successCount = 0;
+
+    for (const rNum of roomsWithImages) {
+        const statusEl = document.getElementById(`bulk-status-${rNum}`);
+        const valInput = document.getElementById(`bulk-val-${rNum}`);
+        statusEl.innerHTML = '<span style="color:#2563eb;">⏳ AI đang đọc số...</span>';
+
+        try {
+            let fileToSend = bulkNewFiles[rNum];
+
+            if (!fileToSend && bulkRoomStates[rNum].existingImageUrl) {
+                const imgResp = await fetch(bulkRoomStates[rNum].existingImageUrl);
+                const blob = await imgResp.blob();
+                fileToSend = new File([blob], `meter_${rNum}.jpg`, { type: blob.type || 'image/jpeg' });
+            }
+
+            const formData = new FormData();
+            formData.append('image', fileToSend);
+            const oldElectric = bulkRoomStates[rNum].oldElectric;
+            if (oldElectric !== null && oldElectric !== undefined && oldElectric !== '') {
+                formData.append('oldValue', oldElectric);
+            }
+            formData.append('maxDiff', 1000);
+
+            const res = await fetch(`${API_BASE}/rooms/${encodeURIComponent(rNum)}/electric-meters/ai-recognize`, {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+
+            if (res.ok && data.meterValue !== '' && data.meterValue !== null && data.meterValue !== undefined) {
+                valInput.value = data.meterValue;
+                statusEl.innerHTML = `<span style="color:#10b981; font-weight:600;">✅ AI đọc được: ${data.meterValue} kWh</span>`;
+                successCount++;
+            } else {
+                valInput.value = '';
+                statusEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">❌ ${data.message || 'Không nhận ra chỉ số hợp lệ, vui lòng nhập tay'}</span>`;
+            }
+        } catch (err) {
+            statusEl.innerHTML = `<span style="color:#ef4444;">❌ Lỗi AI: ${err.message}</span>`;
+        }
+    }
+
+    btnAi.disabled = false;
+    btnAi.style.opacity = '1';
+    globalStatus.innerHTML = `<span style="color:#10b981; font-weight:600;">✅ Hoàn tất quét AI: Đọc thành công ${successCount}/${roomsWithImages.length} phòng. Kiểm tra lại rồi bấm "Lưu tất cả".</span>`;
+}
+
+async function saveAllBulkMeters() {
+    const btnSave = document.getElementById('btnBulkSaveAll');
+    const globalStatus = document.getElementById('bulkMeterGlobalStatus');
+    const monthInput = document.getElementById('bill-month-select') || document.querySelector('input[type="month"]');
+    const billingMonth = monthInput && monthInput.value ? monthInput.value : new Date().toISOString().slice(0, 7);
+
+    const roomNumbers = Object.keys(bulkRoomStates);
+    const roomsToSave = roomNumbers.filter(rNum => {
+        const val = document.getElementById(`bulk-val-${rNum}`).value.trim();
+        return bulkNewFiles[rNum] && val !== '';
+    });
+
+    if (roomsToSave.length === 0) {
+        globalStatus.style.display = 'block';
+        globalStatus.innerHTML = '<span style="color:#f59e0b;">⚠️ Chưa có phòng nào vừa có ảnh mới vừa có chỉ số để lưu!</span>';
+        return;
+    }
+
+    btnSave.disabled = true;
+    globalStatus.style.display = 'block';
+    globalStatus.innerHTML = `<span style="color:#2563eb;">💾 Đang lưu dữ liệu cho ${roomsToSave.length} phòng...</span>`;
+
+    for (const rNum of roomsToSave) {
+        const statusEl = document.getElementById(`bulk-status-${rNum}`);
+        const meterValue = document.getElementById(`bulk-val-${rNum}`).value.trim();
+
+        const formData = new FormData();
+        formData.append('billingMonth', billingMonth);
+        formData.append('meterValue', meterValue);
+        formData.append('image', bulkNewFiles[rNum]);
+
+        try {
+            const res = await fetch(`${API_BASE}/rooms/${encodeURIComponent(rNum)}/electric-meters`, {
+                method: 'POST',
+                body: formData
+            });
+            if (res.ok) {
+                statusEl.innerHTML = '<span style="color:#10b981; font-weight:600;">✅ Đã lưu thành công!</span>';
+            } else {
+                const errData = await res.json();
+                statusEl.innerHTML = `<span style="color:#ef4444;">❌ Lỗi lưu: ${errData.error || res.statusText}</span>`;
+            }
+        } catch (err) {
+            statusEl.innerHTML = `<span style="color:#ef4444;">❌ Lỗi kết nối: ${err.message}</span>`;
+        }
+    }
+
+    btnSave.disabled = false;
+    globalStatus.innerHTML = '<span style="color:#10b981; font-weight:600;">✅ Đã cập nhật xong! Đang tải lại bảng hóa đơn...</span>';
+
+    setTimeout(() => {
+        closeBulkMeterModal();
+        if (typeof fetchUtilityBills === 'function') {
+            fetchUtilityBills();
+        } else {
+            location.reload();
+        }
+    }, 1000);
+}
+
+function closeBulkMeterModal() {
+    const modal = document.getElementById('bulkMeterReaderModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function handleBulkRowFileSelect(event, roomNumber) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    bulkNewFiles[roomNumber] = file;
+
+    const imgEl = document.getElementById(`bulk-img-${roomNumber}`);
+    const placeholderEl = document.getElementById(`bulk-placeholder-${roomNumber}`);
+    const statusEl = document.getElementById(`bulk-status-${roomNumber}`);
+
+    imgEl.src = URL.createObjectURL(file);
+    imgEl.style.display = 'block';
+    placeholderEl.style.display = 'none';
+    statusEl.innerHTML = '<span style="color:#2563eb;">Đã chọn ảnh mới. Bấm <b>ĐIỀN BẰNG AI</b> ở trên để đọc số.</span>';
+}
+

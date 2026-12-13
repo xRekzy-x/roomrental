@@ -2,24 +2,9 @@ package com.hung.roomrental.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToOne;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.Setter;
-import lombok.NoArgsConstructor;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.persistence.*;
+import lombok.*;
 
 @Entity
 @Table(name = "account")
@@ -45,7 +30,20 @@ public class account {
     private role role;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_id")
-    @JsonIgnoreProperties({"vehicles", "accounts", "room", "hibernateLazyInitializer", "handler"})
+    @JoinColumn(name = "room_number")
+    @JsonIgnoreProperties({"renters", "account", "hibernateLazyInitializer", "handler"})
     private room room;
+
+    @Transient
+    @JsonIgnore
+    private String roomNumber;
+
+    @JsonProperty("roomNumber")
+    public String getRoomNumber() {
+        return room != null ? room.getRoomNumber() : roomNumber;
+    }
+
+    public void setRoomNumber(String roomNumber) {
+        this.roomNumber = roomNumber;
+    }
 }

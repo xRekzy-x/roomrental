@@ -2,13 +2,16 @@ package com.hung.roomrental.controller;
 
 import com.hung.roomrental.entity.room;
 import com.hung.roomrental.entity.vehicle;
-import com.hung.roomrental.repository.roomRepository;
+import com.hung.roomrental.repository.RoomRepository;
 import com.hung.roomrental.repository.vehicleRepository;
+import com.hung.roomrental.service.RoomSequenceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/vehicles")
@@ -18,7 +21,10 @@ public class vehicleController {
     private vehicleRepository vehicleRepo;
 
     @Autowired
-    private roomRepository roomRepo;
+    private RoomRepository roomRepo;
+
+    @Autowired
+    private RoomSequenceService roomSequenceService;
 
     @GetMapping
     public List<vehicle> getAllVehicles() {
@@ -26,14 +32,13 @@ public class vehicleController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<?> createVehicle(@RequestBody vehicle newVehicle) {
         try {
-            // 1. Kiểm tra rỗng tránh lỗi NullPointerException gây lỗi 500
             if (newVehicle.getPlateNumber() == null || newVehicle.getPlateNumber().isBlank()) {
                 return ResponseEntity.badRequest().body("Vui lòng cung cấp biển số xe hợp lệ.");
             }
 
-            // 2. Xác định số phòng dựa trên dữ liệu phẳng roomNumber gửi từ Client
             String targetRoomNumber = null;
             if (newVehicle.getRoomNumber() != null && !newVehicle.getRoomNumber().isBlank()) {
                 targetRoomNumber = newVehicle.getRoomNumber().trim();
@@ -44,58 +49,87 @@ public class vehicleController {
             if (targetRoomNumber == null || targetRoomNumber.isBlank()) {
                 return ResponseEntity.badRequest().body("Vui lòng cung cấp số phòng sở hữu phương tiện.");
             }
-            
-            // 3. Tìm kiếm thực thể phòng trong Database
+
             room existingRoom = roomRepo.findById(targetRoomNumber).orElse(null);
             if (existingRoom == null) {
                 return ResponseEntity.badRequest().body("Phòng trọ mang số " + targetRoomNumber + " không tồn tại!");
             }
 
-            // 4. Sử dụng Native Query để ghi trực tiếp (giống renter)
-            vehicleRepo.insertVehicleNative(
-                newVehicle.getPlateNumber().trim(),
-                newVehicle.getVehicleType() != null ? newVehicle.getVehicleType().trim() : null,
-                targetRoomNumber
-            );
+            String generatedId = roomSequenceService.allocateVehicleIdAndIncrement(targetRoomNumber);
 
-            // 5. Tìm lại thực thể vừa lưu thông qua plateNumber
-            vehicle savedVehicle = vehicleRepo.findByPlateNumber(newVehicle.getPlateNumber().trim())
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy phương tiện sau khi thêm mới."));
+            vehicle entity = new vehicle();
+            entity.setId(generatedId);
+            entity.setPlateNumber(newVehicle.getPlateNumber().trim());
+            entity.setVehicleType(newVehicle.getVehicleType() != null && !newVehicle.getVehicleType().isBlank() ? newVehicle.getVehicleType().trim() : null);
+            entity.setRoom(existingRoom);
+            entity.setRoomNumber(targetRoomNumber);
 
+            vehicle savedVehicle = vehicleRepo.saveAndFlush(entity);
             return ResponseEntity.ok(savedVehicle);
         } catch (Exception e) {
+            e.printStackTrace();
             return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
         }
     }
 
     @DeleteMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> deleteVehicle(@PathVariable String id) {
         return vehicleRepo.findById(id).map(v -> {
+            String roomNumber = (v.getRoom() != null) ? v.getRoom().getRoomNumber() : null;
+
             vehicleRepo.delete(v);
+            vehicleRepo.flush();
+
+            // Thay thế trigger after_vehicle_delete
+            roomSequenceService.releaseVehicleIdAndDecrement(id, roomNumber);
+
             return ResponseEntity.ok().build();
         }).orElse(ResponseEntity.notFound().build());
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<vehicle> updateVehicle(
+    @Transactional
+    public ResponseEntity<?> updateVehicle(
             @PathVariable String id,
-            @RequestBody vehicle updated){
-
-        return vehicleRepo.findById(id).map(v->{
-
-            v.setPlateNumber(updated.getPlateNumber());
-            v.setVehicleType(updated.getVehicleType());
-
-            if(updated.getRoomNumber()!=null){
-
-                room room=roomRepo.findById(updated.getRoomNumber())
-                        .orElseThrow();
-
-                v.setRoom(room);
+            @RequestBody vehicle updated) {
+        try {
+            vehicle v = vehicleRepo.findById(id).orElse(null);
+            if (v == null) {
+                return ResponseEntity.notFound().build();
             }
 
-            return ResponseEntity.ok(vehicleRepo.save(v));
+            String oldRoomNumber = (v.getRoom() != null) ? v.getRoom().getRoomNumber() : null;
+            String newRoomNumber = (updated.getRoomNumber() != null && !updated.getRoomNumber().isBlank())
+                    ? updated.getRoomNumber().trim()
+                    : oldRoomNumber;
 
-        }).orElse(ResponseEntity.notFound().build());
+            // Trường hợp 1: Không đổi phòng
+            if (Objects.equals(oldRoomNumber, newRoomNumber)) {
+                v.setPlateNumber(updated.getPlateNumber());
+                v.setVehicleType(updated.getVehicleType());
+                return ResponseEntity.ok(vehicleRepo.saveAndFlush(v));
+            }
+
+            // Trường hợp 2: Đổi phòng -> thay thế trigger after_vehicle_update
+            room targetRoom = roomRepo.findById(newRoomNumber)
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng " + newRoomNumber));
+
+            String newId = roomSequenceService.moveVehicleRoom(id, oldRoomNumber, newRoomNumber);
+
+            vehicleRepo.delete(v);
+            vehicleRepo.flush();
+
+            vehicle moved = new vehicle();
+            moved.setId(newId);
+            moved.setPlateNumber(updated.getPlateNumber());
+            moved.setVehicleType(updated.getVehicleType());
+            moved.setRoom(targetRoom);
+            moved.setRoomNumber(newRoomNumber);
+
+            return ResponseEntity.ok(vehicleRepo.saveAndFlush(moved));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
+        }
     }
 }
