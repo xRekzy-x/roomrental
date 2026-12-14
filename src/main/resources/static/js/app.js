@@ -1337,43 +1337,55 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
+function getPreviousMonth(monthStr) {
+    const [year, month] = monthStr.split('-').map(Number);
+    const prevDate = new Date(year, month - 2, 1);
+    const prevYear = prevDate.getFullYear();
+    const prevMonth = String(prevDate.getMonth() + 1).padStart(2, '0');
+    return `${prevYear}-${prevMonth}`;
+}
+
 async function fetchUtilityBills() {
     const month = document.getElementById('bill-month-select').value;
+    const prevMonth = getPreviousMonth(month);
+
     try {
-        // 1. Tải toàn bộ phòng đang quản lý
-        const roomsRes = await fetch(`${API_BASE}/rooms`);
+        // Gọi song song đúng 4 API duy nhất thay vì 50 API rời rạc
+        const [roomsRes, billsRes, prevBillsRes, metersRes] = await Promise.all([
+            fetch(`${API_BASE}/rooms`),
+            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(month)}`),
+            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(prevMonth)}`),
+            fetch(`${API_BASE}/electric-meters?month=${encodeURIComponent(month)}`)
+        ]);
+
         if (!roomsRes.ok) throw new Error("Không thể tải danh sách phòng.");
-        const rooms = await roomsRes.json();
-
-        // 2. Tải toàn bộ hóa đơn của tháng hiện tại
-        const billsRes = await fetch(`${API_BASE}/utility-bills?month=${month}`);
         if (!billsRes.ok) throw new Error("Không thể tải danh sách hóa đơn kỳ này.");
-        const bills = await billsRes.json();
 
-        // Ánh xạ hóa đơn đã lập theo số phòng
+        const [rooms, bills, prevBills, meters] = await Promise.all([
+            roomsRes.json(),
+            billsRes.json(),
+            prevBillsRes.ok ? prevBillsRes.json() : [],
+            metersRes.ok ? metersRes.json() : []
+        ]);
+
         const billMap = {};
         bills.forEach(b => { billMap[b.roomNumber] = b; });
 
-        // 3. Lấy thông tin ảnh đồng hồ điện của từng phòng trong kỳ này (PHẢI đặt trước vòng lặp)
+        const prevBillMap = {};
+        prevBills.forEach(b => { prevBillMap[b.roomNumber] = b; });
+
         const meterMap = {};
-        await Promise.all(rooms.map(async (r) => {
-            try {
-                const mRes = await fetch(`${API_BASE}/rooms/${r.roomNumber}/electric-meters/${month}`);
-                if (mRes.ok) {
-                    meterMap[r.roomNumber] = await mRes.json();
-                }
-            } catch (_) {}
-        }));
+        meters.forEach(m => { meterMap[m.roomNumber] = m; });
 
         const tbody = document.getElementById('table-bills-body');
         if (!tbody) return;
         tbody.innerHTML = '';
 
-        // Sắp xếp các phòng theo thứ tự số tăng dần
         rooms.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
         for (const r of rooms) {
             const b = billMap[r.roomNumber];
+            const prevB = prevBillMap[r.roomNumber];
             const meterData = meterMap[r.roomNumber];
 
             let oldElec = 0;
@@ -1383,7 +1395,6 @@ async function fetchUtilityBills() {
             let internetFee = 100000;
             let washingMachineFee = 50000;
             let otherFee = 0;
-            let note = '';
             let totalAmount = r.price;
             let isCreated = false;
             let billId = null;
@@ -1396,27 +1407,16 @@ async function fetchUtilityBills() {
                 internetFee = b.internetFee;
                 washingMachineFee = b.washingMachineFee;
                 otherFee = b.otherFee;
-                note = b.note || '';
                 totalAmount = b.totalAmount;
                 isCreated = true;
                 billId = b.id;
             } else {
-                try {
-                    const suggestRes = await fetch(`${API_BASE}/utility-bills/suggest-previous/${r.roomNumber}?month=${month}`);
-                    if (suggestRes.ok) {
-                        const suggestData = await suggestRes.json();
-                        oldElec = suggestData.oldElectricity || 0;
-                    }
-                } catch (e) {
-                    console.error("Lỗi lấy chỉ số cũ tự động cho phòng " + r.roomNumber, e);
-                }
-                // Nếu đã có ảnh đồng hồ điện của kỳ này thì ưu tiên lấy chỉ số từ ảnh, ngược lại lấy bằng số cũ
+                oldElec = (prevB && prevB.newElectricity != null) ? prevB.newElectricity : 0;
                 newElec = meterData ? meterData.meterValue : oldElec;
                 const elecCost = Math.max(0, newElec - oldElec) * elecFee;
                 totalAmount = r.price + elecCost + waterFee + internetFee + washingMachineFee + otherFee;
             }
 
-            // Render dòng nhập liệu trực tiếp (đúng thứ tự cột với <thead>)
             tbody.innerHTML += `
                 <tr id="row-${r.roomNumber}" style="${!isCreated ? 'background-color: #fffdf5;' : ''}">
                     <td data-label="Số phòng" style="font-weight: bold; font-family: monospace;">
@@ -2180,16 +2180,28 @@ async function openBulkMeterModal() {
 
     const monthInput = document.getElementById('bill-month-select') || document.querySelector('input[type="month"]');
     const billingMonth = monthInput && monthInput.value ? monthInput.value : new Date().toISOString().slice(0, 7);
+    const prevMonth = getPreviousMonth(billingMonth);
     document.getElementById('bulkMeterMonthLabel').textContent = `Kỳ thanh toán: ${billingMonth}`;
 
     container.innerHTML = '<div style="text-align:center; padding: 30px; color:#64748b;">⏳ Đang tải danh sách tất cả các phòng...</div>';
     modal.style.display = 'flex';
 
     try {
-        // 1. Tải danh sách tất cả các phòng
-        const roomsRes = await fetch(`${API_BASE}/rooms`);
+        const [roomsRes, billsRes, prevBillsRes, metersRes] = await Promise.all([
+            fetch(`${API_BASE}/rooms`),
+            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(billingMonth)}`),
+            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(prevMonth)}`),
+            fetch(`${API_BASE}/electric-meters?month=${encodeURIComponent(billingMonth)}`)
+        ]);
+
         if (!roomsRes.ok) throw new Error('Không thể tải danh sách phòng từ máy chủ');
-        const rooms = await roomsRes.json();
+
+        const [rooms, bills, prevBills, meters] = await Promise.all([
+            roomsRes.json(),
+            billsRes.ok ? billsRes.json() : [],
+            prevBillsRes.ok ? prevBillsRes.json() : [],
+            metersRes.ok ? metersRes.json() : []
+        ]);
 
         if (!Array.isArray(rooms) || rooms.length === 0) {
             container.innerHTML = '<div style="text-align:center; padding: 30px; color:#ef4444;">Chưa có phòng nào trong hệ thống.</div>';
@@ -2198,47 +2210,34 @@ async function openBulkMeterModal() {
 
         rooms.sort((a, b) => String(a.roomNumber).localeCompare(String(b.roomNumber), undefined, { numeric: true }));
 
-        // 2. Lấy danh sách hóa đơn hiện tại của kỳ này (nếu đã lập) để lấy oldElectricity
-        const billsRes = await fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(billingMonth)}`);
-        const bills = billsRes.ok ? await billsRes.json() : [];
         const billMap = {};
         bills.forEach(b => { billMap[b.roomNumber] = b; });
 
-        // 3. Lấy dữ liệu ảnh đồng hồ + chỉ số điện cũ cho từng phòng
-        await Promise.all(rooms.map(async (room) => {
-            const rNum = room.roomNumber;
-            let oldElec = null;
+        const prevBillMap = {};
+        prevBills.forEach(b => { prevBillMap[b.roomNumber] = b; });
 
-            if (billMap[rNum] && billMap[rNum].oldElectricity !== null && billMap[rNum].oldElectricity !== undefined) {
+        const meterMap = {};
+        meters.forEach(m => { meterMap[m.roomNumber] = m; });
+
+        rooms.forEach(room => {
+            const rNum = room.roomNumber;
+            let oldElec = 0;
+
+            if (billMap[rNum] && billMap[rNum].oldElectricity != null) {
                 oldElec = billMap[rNum].oldElectricity;
-            } else {
-                try {
-                    const suggestRes = await fetch(`${API_BASE}/utility-bills/suggest-previous/${encodeURIComponent(rNum)}?month=${encodeURIComponent(billingMonth)}`);
-                    if (suggestRes.ok) {
-                        const suggestData = await suggestRes.json();
-                        oldElec = suggestData.oldElectricity ?? 0;
-                    }
-                } catch (_) {}
+            } else if (prevBillMap[rNum] && prevBillMap[rNum].newElectricity != null) {
+                oldElec = prevBillMap[rNum].newElectricity;
             }
 
+            const mData = meterMap[rNum];
             bulkRoomStates[rNum] = {
                 roomNumber: rNum,
-                existingImageUrl: null,
-                meterValue: '',
+                existingImageUrl: mData ? (mData.imageUrl || null) : null,
+                meterValue: mData && mData.meterValue != null ? mData.meterValue : '',
                 oldElectric: oldElec
             };
+        });
 
-            try {
-                const mRes = await fetch(`${API_BASE}/rooms/${encodeURIComponent(rNum)}/electric-meters/${encodeURIComponent(billingMonth)}`);
-                if (mRes.ok) {
-                    const mData = await mRes.json();
-                    bulkRoomStates[rNum].existingImageUrl = mData.imageUrl || null;
-                    bulkRoomStates[rNum].meterValue = mData.meterValue ?? '';
-                }
-            } catch (_) {}
-        }));
-
-        // 4. Render từng dòng: Trái = Ảnh + Chụp ảnh | Phải = Số phòng + Số điện mới + Số điện cũ
         container.innerHTML = rooms.map(room => {
             const rNum = room.roomNumber;
             const state = bulkRoomStates[rNum];
@@ -2249,8 +2248,6 @@ async function openBulkMeterModal() {
 
             return `
             <div id="bulk-row-${rNum}" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; align-items: center;">
-
-                <!-- NỬA BÊN TRÁI: Ảnh đồng hồ điện + Mục chụp ảnh -->
                 <div style="border: 2px dashed #cbd5e1; border-radius: 10px; background: #f8fafc; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; position: relative;">
                     <img id="bulk-img-${rNum}" src="${hasImg ? state.existingImageUrl : ''}" alt="Đồng hồ phòng ${rNum}"
                          style="display: ${hasImg ? 'block' : 'none'}; max-width: 100%; max-height: 160px; object-fit: contain; border-radius: 6px; margin-bottom: 8px;" />
@@ -2268,7 +2265,6 @@ async function openBulkMeterModal() {
                            onchange="handleBulkRowFileSelect(event, '${rNum}')" />
                 </div>
 
-                <!-- NỬA BÊN PHẢI: Số phòng + Số điện + Hàng nhỏ ghi số điện cũ -->
                 <div style="display: flex; flex-direction: column; gap: 10px;">
                     <div style="display: flex; align-items: center; justify-content: space-between;">
                         <span style="font-size: 13px; color: #64748b; font-weight: 600;">SỐ PHÒNG</span>
@@ -2292,7 +2288,6 @@ async function openBulkMeterModal() {
                         ${hasImg ? 'Đã có ảnh đồng hồ trên hệ thống' : 'Chưa có ảnh — bấm Chụp / Chọn ảnh bên trái'}
                     </div>
                 </div>
-
             </div>`;
         }).join('');
 

@@ -181,4 +181,8 @@ public class ElectricMeterService {
         }
         return null;
     }
+
+    public List<ElectricMeterReading> getByMonth(String billingMonth) {
+        return meterReadingRepository.findByBillingMonth(billingMonth);
+    }
 }
