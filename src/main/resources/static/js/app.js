@@ -1345,6 +1345,34 @@ function getPreviousMonth(monthStr) {
     return `${prevYear}-${prevMonth}`;
 }
 
+// Hàm tạo badge so sánh số điện mới trên bảng với chỉ số AI (meterValue)
+function getInlineAiCompareHtml(roomNumber, currentNewElec, meterValue, roomPrice) {
+    if (meterValue === null || meterValue === undefined || meterValue === '') return '';
+    const diff = Number(currentNewElec) - Number(meterValue);
+    if (diff === 0) {
+        return `<div id="ai-cmp-${roomNumber}" style="font-size: 0.7rem; color: var(--success); margin-top: 3px; font-weight: 600;">✓ Khớp AI (${meterValue})</div>`;
+    }
+    const diffSign = diff > 0 ? `+${diff}` : `${diff}`;
+    return `
+        <div id="ai-cmp-${roomNumber}" style="font-size: 0.7rem; color: #d97706; background: #fef3c7; border: 1px solid #fde68a; border-radius: 4px; padding: 2px 4px; margin-top: 3px; line-height: 1.2;">
+            ⚠️ AI: <b>${meterValue}</b> (${diffSign})
+            <button type="button" onclick="applyAiValueToRow('${roomNumber}', ${meterValue}, ${roomPrice})"
+                    style="background: #f59e0b; color: #fff; border: none; border-radius: 3px; padding: 1px 4px; font-size: 0.65rem; cursor: pointer; margin-left: 2px;">
+                Lấy
+            </button>
+        </div>
+    `;
+}
+
+function applyAiValueToRow(roomNumber, aiValue, roomPrice) {
+    const newInput = document.getElementById(`new-${roomNumber}`);
+    if (!newInput) return;
+    newInput.value = aiValue;
+    recalculateInlineRow(roomNumber, roomPrice);
+}
+
+// Lưu map meterValue theo phòng để cập nhật realtime khi user gõ trên bảng
+let currentBoardMeterMap = {};
 async function fetchUtilityBills() {
     const month = document.getElementById('bill-month-select').value;
 
@@ -1360,7 +1388,11 @@ async function fetchUtilityBills() {
         prevBills.forEach(b => { prevBillMap[b.roomNumber] = b; });
 
         const meterMap = {};
-        meters.forEach(m => { meterMap[m.roomNumber] = m; });
+        currentBoardMeterMap = {};
+        meters.forEach(m => {
+            meterMap[m.roomNumber] = m;
+            currentBoardMeterMap[m.roomNumber] = m.meterValue;
+        });
 
         const tbody = document.getElementById('table-bills-body');
         if (!tbody) return;
@@ -1402,6 +1434,9 @@ async function fetchUtilityBills() {
                 totalAmount = r.price + elecCost + waterFee + internetFee + washingMachineFee + otherFee;
             }
 
+            const hasAiMismatch = meterData && meterData.meterValue != null && Number(newElec) !== Number(meterData.meterValue);
+            const aiCompareHtml = meterData ? getInlineAiCompareHtml(r.roomNumber, newElec, meterData.meterValue, r.price) : '';
+
             tbody.innerHTML += `
                 <tr id="row-${r.roomNumber}" style="${!isCreated ? 'background-color: #fffdf5;' : ''}">
                     <td data-label="Số phòng" style="font-weight: bold; font-family: monospace;">
@@ -1413,8 +1448,11 @@ async function fetchUtilityBills() {
                         </div>
                     </td>
                     <td data-label="Số Điện Mới">
-                        <div style="display: flex; gap: 4px; align-items: center;">
-                            <input type="number" class="inline-input" id="new-${r.roomNumber}" value="${newElec}" oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})" style="width: 70px;">
+                        <div style="display: flex; flex-direction: column; align-items: center;">
+                            <input type="number" class="inline-input" id="new-${r.roomNumber}" value="${newElec}"
+                                   oninput="recalculateInlineRow('${r.roomNumber}', ${r.price})"
+                                   style="width: 70px; ${hasAiMismatch ? 'border-color: #f59e0b; background-color: #fffbeb;' : ''}">
+                            ${aiCompareHtml}
                         </div>
                     </td>
                     <td data-label="Ảnh đồng hồ">
@@ -1480,7 +1518,8 @@ async function fetchUtilityBills() {
 // Hàm tính toán tức thì ngay khi người dùng gõ số (không cần load lại trang)
 function recalculateInlineRow(roomNumber, roomPrice) {
     const oldElec = parseInt(document.getElementById(`old-${roomNumber}`).value) || 0;
-    const newElec = parseInt(document.getElementById(`new-${roomNumber}`).value) || 0;
+    const newInput = document.getElementById(`new-${roomNumber}`);
+    const newElec = parseInt(newInput.value) || 0;
     const elecFee = parseFloat(document.getElementById(`elecFee-${roomNumber}`).value) || 0;
     const waterFee = parseFloat(document.getElementById(`waterFee-${roomNumber}`).value) || 0;
     const internetFee = parseFloat(document.getElementById(`internet-${roomNumber}`).value) || 0;
@@ -1492,16 +1531,77 @@ function recalculateInlineRow(roomNumber, roomPrice) {
 
     const total = roomPrice + elecCost + waterFee + internetFee + washingMachineFee + otherFee;
 
-    // Cập nhật hiển thị cột Tổng tiền
     document.getElementById(`total-${roomNumber}`).textContent = total.toLocaleString() + "đ";
-    
-    // Tạo hiệu ứng viền sáng ở nút "Lưu" để báo hiệu dòng này vừa thay đổi số liệu chưa đồng bộ
+
+    // Cập nhật realtime trạng thái so sánh với số AI
+    const aiVal = currentBoardMeterMap[roomNumber];
+    const cmpContainer = document.getElementById(`ai-cmp-${roomNumber}`);
+    if (aiVal !== null && aiVal !== undefined && cmpContainer) {
+        cmpContainer.outerHTML = getInlineAiCompareHtml(roomNumber, newElec, aiVal, roomPrice);
+        if (Number(newElec) !== Number(aiVal)) {
+            newInput.style.borderColor = '#f59e0b';
+            newInput.style.backgroundColor = '#fffbeb';
+        } else {
+            newInput.style.borderColor = '';
+            newInput.style.backgroundColor = '';
+        }
+    }
+
     const saveBtn = document.getElementById(`btn-save-${roomNumber}`);
     if (saveBtn) {
         saveBtn.style.boxShadow = "0 0 8px var(--warning)";
     }
 }
+function renderBulkComparisonBox(roomNumber) {
+    const state = bulkRoomStates[roomNumber];
+    if (!state) return '';
 
+    const existingNew = state.existingNewElec;
+    const inputEl = document.getElementById(`bulk-val-${roomNumber}`);
+    const aiOrInputVal = inputEl ? inputEl.value.trim() : String(state.meterValue ?? '');
+
+    if (existingNew === null || existingNew === undefined || existingNew === '') {
+        return `<div id="bulk-cmp-${roomNumber}" style="margin-top: 6px; font-size: 12px; color: #64748b;">
+            Số điện mới trên hóa đơn: <i>Chưa lập hóa đơn</i>
+        </div>`;
+    }
+
+    if (aiOrInputVal === '') {
+        return `<div id="bulk-cmp-${roomNumber}" style="margin-top: 6px; font-size: 12px; color: #0369a1; background: #f0f9ff; padding: 5px 8px; border-radius: 6px; border: 1px solid #bae6fd;">
+            📄 Số điện mới trên hóa đơn: <strong>${existingNew} kWh</strong>
+        </div>`;
+    }
+
+    const diff = Number(aiOrInputVal) - Number(existingNew);
+    if (diff === 0) {
+        return `<div id="bulk-cmp-${roomNumber}" style="margin-top: 6px; font-size: 12px; color: #059669; background: #ecfdf5; padding: 5px 8px; border-radius: 6px; border: 1px solid #a7f3d0; font-weight: 600;">
+            ✅ Khớp với số điện mới trên hóa đơn (${existingNew} kWh)
+        </div>`;
+    }
+
+    const sign = diff > 0 ? `+${diff}` : `${diff}`;
+    return `<div id="bulk-cmp-${roomNumber}" style="margin-top: 6px; font-size: 12px; color: #b45309; background: #fffbeb; padding: 6px 8px; border-radius: 6px; border: 1px solid #fde68a; display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+        <span>⚠️ Lệch hóa đơn: <strong>${existingNew} kWh</strong> (Chênh <b>${sign} kWh</b>)</span>
+        <button type="button" onclick="useExistingBillElecInBulk('${roomNumber}')"
+                style="background: #fff; border: 1px solid #f59e0b; color: #b45309; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;">
+            Dùng ${existingNew}
+        </button>
+    </div>`;
+}
+function updateBulkComparison(roomNumber) {
+    const box = document.getElementById(`bulk-cmp-${roomNumber}`);
+    if (box) {
+        box.outerHTML = renderBulkComparisonBox(roomNumber);
+    }
+}
+
+function useExistingBillElecInBulk(roomNumber) {
+    const state = bulkRoomStates[roomNumber];
+    const inputEl = document.getElementById(`bulk-val-${roomNumber}`);
+    if (!state || !inputEl || state.existingNewElec == null) return;
+    inputEl.value = state.existingNewElec;
+    updateBulkComparison(roomNumber);
+}
 // Gửi yêu cầu lưu dữ liệu của dòng xuống Backend
 async function saveInlineBill(roomNumber, roomPrice) {
     const month = document.getElementById('bill-month-select').value;
@@ -2201,12 +2301,17 @@ async function openBulkMeterModal() {
                 oldElec = prevBillMap[rNum].newElectricity;
             }
 
+            const existingNewElec = (billMap[rNum] && billMap[rNum].newElectricity != null)
+                ? billMap[rNum].newElectricity
+                : null;
+
             const mData = meterMap[rNum];
             bulkRoomStates[rNum] = {
                 roomNumber: rNum,
                 existingImageUrl: mData ? (mData.imageUrl || null) : null,
                 meterValue: mData && mData.meterValue != null ? mData.meterValue : '',
-                oldElectric: oldElec
+                oldElectric: oldElec,
+                existingNewElec: existingNewElec
             };
         });
 
@@ -2250,10 +2355,12 @@ async function openBulkMeterModal() {
                             Chỉ số điện mới (kWh)
                         </label>
                         <input type="number" id="bulk-val-${rNum}" value="${state.meterValue}" placeholder="Nhập chỉ số kWh..."
+                               oninput="updateBulkComparison('${rNum}')"
                                style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 18px; font-weight: 700; color: #0f172a; box-sizing: border-box;" />
                         <div style="margin-top: 5px; font-size: 12px; color: #64748b;">
                             Chỉ số điện cũ: <strong style="color: #0f172a; font-family: monospace;">${oldElecText}</strong>
                         </div>
+                        ${renderBulkComparisonBox(rNum)}
                     </div>
 
                     <div id="bulk-status-${rNum}" style="font-size: 12px; min-height: 18px; color: #64748b;">
@@ -2335,10 +2442,12 @@ async function runBulkAiFill() {
             if (res.ok && data.meterValue !== '' && data.meterValue !== null && data.meterValue !== undefined) {
                 valInput.value = data.meterValue;
                 statusEl.innerHTML = `<span style="color:#10b981; font-weight:600;">✅ AI đọc được: ${data.meterValue} kWh</span>`;
+                updateBulkComparison(rNum);
                 successCount++;
             } else {
                 valInput.value = '';
                 statusEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">❌ ${data.message || 'Không nhận ra chỉ số hợp lệ, vui lòng nhập tay'}</span>`;
+                updateBulkComparison(rNum);
             }
         } catch (err) {
             statusEl.innerHTML = `<span style="color:#ef4444;">❌ Lỗi AI: ${err.message}</span>`;
@@ -2347,7 +2456,7 @@ async function runBulkAiFill() {
 
     btnAi.disabled = false;
     btnAi.style.opacity = '1';
-    globalStatus.innerHTML = `<span style="color:#10b981; font-weight:600;">✅ Hoàn tất quét AI: Đọc thành công ${successCount}/${roomsWithImages.length} phòng. Kiểm tra lại rồi bấm "Lưu tất cả".</span>`;
+    globalStatus.innerHTML = `<span style="color:#10b981; font-weight:600;">✅ Hoàn tất quét AI: Đọc thành công ${successCount}/${roomsWithImages.length} phòng. Kiểm tra đối chiếu rồi bấm "Lưu tất cả".</span>`;
 }
 
 async function saveAllBulkMeters() {
