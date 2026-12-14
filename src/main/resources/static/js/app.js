@@ -1347,26 +1347,11 @@ function getPreviousMonth(monthStr) {
 
 async function fetchUtilityBills() {
     const month = document.getElementById('bill-month-select').value;
-    const prevMonth = getPreviousMonth(month);
 
     try {
-        // Gọi song song đúng 4 API duy nhất thay vì 50 API rời rạc
-        const [roomsRes, billsRes, prevBillsRes, metersRes] = await Promise.all([
-            fetch(`${API_BASE}/rooms`),
-            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(month)}`),
-            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(prevMonth)}`),
-            fetch(`${API_BASE}/electric-meters?month=${encodeURIComponent(month)}`)
-        ]);
-
-        if (!roomsRes.ok) throw new Error("Không thể tải danh sách phòng.");
-        if (!billsRes.ok) throw new Error("Không thể tải danh sách hóa đơn kỳ này.");
-
-        const [rooms, bills, prevBills, meters] = await Promise.all([
-            roomsRes.json(),
-            billsRes.json(),
-            prevBillsRes.ok ? prevBillsRes.json() : [],
-            metersRes.ok ? metersRes.json() : []
-        ]);
+        const res = await fetch(`${API_BASE}/utility-bills/board?month=${encodeURIComponent(month)}`);
+        if (!res.ok) throw new Error("Không thể tải dữ liệu bảng hóa đơn.");
+        const { rooms = [], bills = [], prevBills = [], meters = [] } = await res.json();
 
         const billMap = {};
         bills.forEach(b => { billMap[b.roomNumber] = b; });
@@ -2180,28 +2165,15 @@ async function openBulkMeterModal() {
 
     const monthInput = document.getElementById('bill-month-select') || document.querySelector('input[type="month"]');
     const billingMonth = monthInput && monthInput.value ? monthInput.value : new Date().toISOString().slice(0, 7);
-    const prevMonth = getPreviousMonth(billingMonth);
     document.getElementById('bulkMeterMonthLabel').textContent = `Kỳ thanh toán: ${billingMonth}`;
 
     container.innerHTML = '<div style="text-align:center; padding: 30px; color:#64748b;">⏳ Đang tải danh sách tất cả các phòng...</div>';
     modal.style.display = 'flex';
 
     try {
-        const [roomsRes, billsRes, prevBillsRes, metersRes] = await Promise.all([
-            fetch(`${API_BASE}/rooms`),
-            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(billingMonth)}`),
-            fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(prevMonth)}`),
-            fetch(`${API_BASE}/electric-meters?month=${encodeURIComponent(billingMonth)}`)
-        ]);
-
-        if (!roomsRes.ok) throw new Error('Không thể tải danh sách phòng từ máy chủ');
-
-        const [rooms, bills, prevBills, meters] = await Promise.all([
-            roomsRes.json(),
-            billsRes.ok ? billsRes.json() : [],
-            prevBillsRes.ok ? prevBillsRes.json() : [],
-            metersRes.ok ? metersRes.json() : []
-        ]);
+        const res = await fetch(`${API_BASE}/utility-bills/board?month=${encodeURIComponent(billingMonth)}`);
+        if (!res.ok) throw new Error('Không thể tải dữ liệu từ máy chủ');
+        const { rooms = [], bills = [], prevBills = [], meters = [] } = await res.json();
 
         if (!Array.isArray(rooms) || rooms.length === 0) {
             container.innerHTML = '<div style="text-align:center; padding: 30px; color:#ef4444;">Chưa có phòng nào trong hệ thống.</div>';
@@ -2294,11 +2266,6 @@ async function openBulkMeterModal() {
     } catch (err) {
         container.innerHTML = `<div style="text-align:center; padding: 30px; color:#ef4444;">❌ Lỗi tải danh sách phòng: ${err.message}</div>`;
     }
-}
-
-function closeBulkMeterModal() {
-    const modal = document.getElementById('bulkMeterReaderModal');
-    if (modal) modal.style.display = 'none';
 }
 
 function handleBulkRowFileSelect(event, roomNumber) {

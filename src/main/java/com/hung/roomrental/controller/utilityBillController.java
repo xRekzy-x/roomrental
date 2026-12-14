@@ -1,5 +1,11 @@
 package com.hung.roomrental.controller;
 
+import com.hung.roomrental.entity.ElectricMeterReading;
+import com.hung.roomrental.repository.ElectricMeterReadingRepository;
+import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.Map;
+
 import com.hung.roomrental.entity.utilityBill;
 import com.hung.roomrental.entity.room;
 import com.hung.roomrental.repository.utilityBillRepository;
@@ -22,6 +28,9 @@ public class utilityBillController {
 
     @Autowired
     private RoomRepository roomRepo;
+
+    @Autowired
+    private ElectricMeterReadingRepository meterRepo;
 
     @GetMapping
     public List<utilityBill> getAllBills(@RequestParam(value = "month", required = false) String month) {
@@ -110,5 +119,25 @@ public class utilityBillController {
             billRepo.delete(b);
             return ResponseEntity.ok().build();
         }).orElse(ResponseEntity.notFound().build());
+    }
+
+    // Thêm endpoint trả về toàn bộ dữ liệu cho bảng Hóa đơn chỉ trong 1 request:
+    @GetMapping("/board")
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public ResponseEntity getUtilityBoard(@RequestParam("month") String month) {
+        String prevMonth = YearMonth.parse(month).minusMonths(1).toString();
+
+        List<room> rooms = roomRepo.findAll();
+        List<utilityBill> bills = billRepo.findByBillingMonth(month);
+        List<utilityBill> prevBills = billRepo.findByBillingMonth(prevMonth);
+        List<ElectricMeterReading> meters = meterRepo.findByBillingMonth(month);
+
+        Map result = new HashMap();
+        result.put("rooms", rooms);
+        result.put("bills", bills);
+        result.put("prevBills", prevBills);
+        result.put("meters", meters);
+
+        return ResponseEntity.ok(result);
     }
 }
