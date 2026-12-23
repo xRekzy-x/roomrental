@@ -30,9 +30,9 @@ public class ElectricMeterController {
             @RequestParam("billingMonth") String billingMonth,
             @RequestParam(value = "meterValue", required = false) Integer meterValue,
             @RequestParam(value = "source", required = false) String source,
-            @RequestParam("image") MultipartFile image) {
-        if (image == null || image.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Vui lòng đính kèm ảnh đồng hồ điện"));
+            @RequestParam(value = "image", required = false) MultipartFile image) {
+        if ((image == null || image.isEmpty()) && meterValue == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Vui lòng nhập chỉ số điện hoặc đính kèm ảnh đồng hồ điện"));
         }
         try {
             boolean fromWeb = "web".equalsIgnoreCase(source);

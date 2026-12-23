@@ -102,7 +102,8 @@ function renderUtilityBoard(boardData, fromCache) {
 
         const hasAiMismatch = meterData && meterData.meterValue != null && Number(newElec) !== Number(meterData.meterValue);
         const aiCompareHtml = meterData ? getInlineAiCompareHtml(r.roomNumber, newElec, meterData.meterValue, r.price) : '';
-        const thumbUrl = meterData ? getOptimizedImageUrl(meterData.imageUrl, 100) : '';
+        const hasMeterImg = Boolean(meterData && meterData.imageUrl);
+        const thumbUrl = hasMeterImg ? getOptimizedImageUrl(meterData.imageUrl, 100) : '';
 
         return `
             <tr id="row-${r.roomNumber}" style="${!isCreated ? 'background-color: #fffdf5;' : ''}">
@@ -124,15 +125,15 @@ function renderUtilityBoard(boardData, fromCache) {
                 </td>
                 <td data-label="Ảnh đồng hồ">
                     <div style="display: flex; gap: 4px; align-items: center; justify-content: center;">
-                        ${meterData
+                        ${hasMeterImg
                             ? `<a href="${meterData.imageUrl}" target="_blank" title="Xem ảnh gốc">
                                    <img src="${thumbUrl}" loading="lazy" alt="ĐH ${r.roomNumber}" style="width: 34px; height: 34px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border-color);">
                                </a>`
                             : ''}
-                        <button onclick="openMeterModal('${r.roomNumber}', ${r.price}, ${meterData ? `'${meterData.imageUrl}'` : 'null'}, ${meterData ? meterData.meterValue : 'null'})"
+                        <button onclick="openMeterModal('${r.roomNumber}', ${r.price}, ${hasMeterImg ? `'${meterData.imageUrl}'` : 'null'}, ${meterData ? meterData.meterValue : 'null'})"
                                 class="btn btn-secondary"
                                 style="font-size: 0.72rem; padding: 4px 6px;">
-                            ${meterData ? 'Đổi ảnh' : '+ Ảnh'}
+                            ${hasMeterImg ? 'Đổi ảnh' : '+ Ảnh'}
                         </button>
                     </div>
                 </td>
@@ -1168,14 +1169,22 @@ async function saveAllBulkMeters() {
     const billingMonth = monthInput && monthInput.value ? monthInput.value : new Date().toISOString().slice(0, 7);
 
     const roomNumbers = Object.keys(bulkRoomStates);
-    const roomsToSave = roomNumbers.filter(rNum => {
+    const changedRooms = roomNumbers.filter(rNum => {
         const val = document.getElementById(`bulk-val-${rNum}`).value.trim();
-        return bulkNewFiles[rNum] && val !== '';
+        if (val === '') return false;
+        const initialVal = bulkRoomStates[rNum].meterValue !== null && bulkRoomStates[rNum].meterValue !== undefined
+            ? String(bulkRoomStates[rNum].meterValue)
+            : '';
+        return Boolean(bulkNewFiles[rNum]) || val !== initialVal;
     });
+
+    const roomsToSave = changedRooms.length > 0
+        ? changedRooms
+        : roomNumbers.filter(rNum => document.getElementById(`bulk-val-${rNum}`).value.trim() !== '');
 
     if (roomsToSave.length === 0) {
         globalStatus.style.display = 'block';
-        globalStatus.innerHTML = '<span style="color:#f59e0b;">⚠️ Chưa có phòng nào vừa có ảnh mới vừa có chỉ số để lưu!</span>';
+        globalStatus.innerHTML = '<span style="color:#f59e0b;">⚠️ Chưa có phòng nào có chỉ số điện để lưu!</span>';
         return;
     }
 
@@ -1187,12 +1196,14 @@ async function saveAllBulkMeters() {
         const statusEl = document.getElementById(`bulk-status-${rNum}`);
         const meterValue = document.getElementById(`bulk-val-${rNum}`).value.trim();
 
-        const compressedFile = await compressImage(bulkNewFiles[rNum], 1024, 0.75);
         const formData = new FormData();
         formData.append('billingMonth', billingMonth);
         formData.append('meterValue', meterValue);
         formData.append('source', 'web');
-        formData.append('image', compressedFile);
+        if (bulkNewFiles[rNum]) {
+            const compressedFile = await compressImage(bulkNewFiles[rNum], 1024, 0.75);
+            formData.append('image', compressedFile);
+        }
 
         try {
             const res = await fetch(`${API_BASE}/rooms/${encodeURIComponent(rNum)}/electric-meters`, {

@@ -94,12 +94,13 @@ public class ElectricMeterService {
             throw new EntityNotFoundException("Không tìm thấy phòng: " + roomNumber);
         }
 
-        byte[] imageBytes = imageFile.getBytes();
-        String mimeType = imageFile.getContentType() != null ? imageFile.getContentType() : "image/jpeg";
+        boolean hasNewImage = imageFile != null && !imageFile.isEmpty();
+        byte[] imageBytes = hasNewImage ? imageFile.getBytes() : null;
+        String mimeType = (hasNewImage && imageFile.getContentType() != null) ? imageFile.getContentType() : "image/jpeg";
         Integer effectiveMeterValue = meterValue;
 
         // Nếu đẩy ảnh từ app (không phải web) và hóa đơn đã có số điện mới (hoặc chưa gửi meterValue) -> kiểm tra lại bằng AI
-        if (!fromWeb) {
+        if (hasNewImage && !fromWeb) {
             Optional<UtilityBill> existingBillOpt = utilityBillRepository.findByRoomNumberAndBillingMonth(roomNumber, billingMonth);
             boolean billHasNewElec = existingBillOpt.isPresent() && existingBillOpt.get().getNewElectricity() != null;
             if (billHasNewElec || effectiveMeterValue == null) {
@@ -124,17 +125,23 @@ public class ElectricMeterService {
         }
         final Integer finalMeterValue = effectiveMeterValue;
 
-        // Upload ảnh lên Cloudinary NGOÀI transaction để không giữ kết nối DB
-        Map<?, ?> uploadResult = cloudinary.uploader().upload(
-                imageBytes,
-                ObjectUtils.asMap(
-                        "folder", "roomrental/electric-meters/" + roomNumber,
-                        "public_id", billingMonth + "_" + System.currentTimeMillis(),
-                        "resource_type", "image"
-                )
-        );
-        String imageUrl = uploadResult.get("secure_url").toString();
-        String newPublicId = uploadResult.get("public_id").toString();
+        String uploadedImageUrl = null;
+        String uploadedPublicId = null;
+        if (hasNewImage) {
+            // Upload ảnh lên Cloudinary NGOÀI transaction để không giữ kết nối DB
+            Map<?, ?> uploadResult = cloudinary.uploader().upload(
+                    imageBytes,
+                    ObjectUtils.asMap(
+                            "folder", "roomrental/electric-meters/" + roomNumber,
+                            "public_id", billingMonth + "_" + System.currentTimeMillis(),
+                            "resource_type", "image"
+                    )
+            );
+            uploadedImageUrl = uploadResult.get("secure_url").toString();
+            uploadedPublicId = uploadResult.get("public_id").toString();
+        }
+        final String imageUrl = uploadedImageUrl;
+        final String newPublicId = uploadedPublicId;
 
         AtomicReference<String> oldPublicIdRef = new AtomicReference<>();
         ElectricMeterReading saved;
@@ -144,20 +151,26 @@ public class ElectricMeterService {
                         .findByRoomNumberAndBillingMonth(roomNumber, billingMonth)
                         .orElseGet(ElectricMeterReading::new);
 
-                if (reading.getPublicId() != null && !reading.getPublicId().isBlank()) {
+                if (hasNewImage && reading.getPublicId() != null && !reading.getPublicId().isBlank()) {
                     oldPublicIdRef.set(reading.getPublicId());
                 }
 
                 reading.setRoomNumber(roomNumber);
                 reading.setBillingMonth(billingMonth);
                 reading.setMeterValue(finalMeterValue);
-                reading.setImageUrl(imageUrl);
-                reading.setPublicId(newPublicId);
+                if (hasNewImage) {
+                    reading.setImageUrl(imageUrl);
+                    reading.setPublicId(newPublicId);
+                } else if (reading.getImageUrl() == null) {
+                    reading.setImageUrl("");
+                }
 
                 return meterReadingRepository.save(reading);
             });
         } catch (RuntimeException ex) {
-            cloudinaryAsyncService.destroyImageAsync(newPublicId);
+            if (newPublicId != null) {
+                cloudinaryAsyncService.destroyImageAsync(newPublicId);
+            }
             throw ex;
         }
 
