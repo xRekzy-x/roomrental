@@ -1,5 +1,6 @@
 package com.hung.roomrental.controller;
 
+import com.hung.roomrental.dto.VehicleSummaryDto;
 import com.hung.roomrental.entity.Room;
 import com.hung.roomrental.entity.Vehicle;
 import com.hung.roomrental.repository.RoomRepository;
@@ -30,13 +31,13 @@ public class VehicleController {
 
     @GetMapping
     @Cacheable("vehicles")
-    public List<Vehicle> getAllVehicles() {
-        return vehicleRepo.findAll();
+    public List<VehicleSummaryDto> getAllVehicles() {
+        return vehicleRepo.findAllVehicleSummaries();
     }
 
     @PostMapping
     @Transactional
-    @CacheEvict(value = {"vehicles", "rooms"}, allEntries = true)
+    @CacheEvict(value = { "vehicles", "rooms" }, allEntries = true)
     public ResponseEntity<?> createVehicle(@RequestBody Vehicle newVehicle) {
         try {
             if (newVehicle.getPlateNumber() == null || newVehicle.getPlateNumber().isBlank()) {
@@ -64,7 +65,9 @@ public class VehicleController {
             Vehicle entity = new Vehicle();
             entity.setId(generatedId);
             entity.setPlateNumber(newVehicle.getPlateNumber().trim());
-            entity.setVehicleType(newVehicle.getVehicleType() != null && !newVehicle.getVehicleType().isBlank() ? newVehicle.getVehicleType().trim() : null);
+            entity.setVehicleType(newVehicle.getVehicleType() != null && !newVehicle.getVehicleType().isBlank()
+                    ? newVehicle.getVehicleType().trim()
+                    : null);
             entity.setRoom(existingRoom);
             entity.setRoomNumber(targetRoomNumber);
 
@@ -78,7 +81,7 @@ public class VehicleController {
 
     @DeleteMapping("/{id}")
     @Transactional
-    @CacheEvict(value = {"vehicles", "rooms"}, allEntries = true)
+    @CacheEvict(value = { "vehicles", "rooms" }, allEntries = true)
     public ResponseEntity<?> deleteVehicle(@PathVariable String id) {
         return vehicleRepo.findById(id).map(v -> {
             String roomNumber = (v.getRoom() != null) ? v.getRoom().getRoomNumber() : null;
@@ -95,7 +98,7 @@ public class VehicleController {
 
     @PutMapping("/{id}")
     @Transactional
-    @CacheEvict(value = {"vehicles", "rooms"}, allEntries = true)
+    @CacheEvict(value = { "vehicles", "rooms" }, allEntries = true)
     public ResponseEntity<?> updateVehicle(
             @PathVariable String id,
             @RequestBody Vehicle updated) {

@@ -1,5 +1,8 @@
 const API_BASE = '/api';
-
+let cachedRooms = [];
+let cachedRenters = [];
+let cachedVehicles = [];
+let cachedAccounts = [];
 // Ghi nhật ký hệ thống
 function log(message, isError = false) {
     const logBox = document.getElementById('log-output');
@@ -134,18 +137,14 @@ function closeRoomModal() {
     }
 }
 
-async function openEditRenterModal(id){
+function openEditRenterModal(id){
     const modal = document.getElementById('editRenterModal');
     if (modal) {
         clearFormError('edit-form-renter');
         modal.style.display = 'flex';
     }
 
-    const res = await fetch(`${API_BASE}/renters`);
-
-    const renters = await res.json();
-
-    const renter = renters.find(r=>r.id===id);
+    const renter = cachedRenters.find(r => r.id === id);
 
     if(!renter) return;
 
@@ -169,34 +168,23 @@ function closeEditRenter(){
     }
 }
 
-async function openEditRoomModal(roomNumber){
+function openEditRoomModal(roomNumber) {
     const modal = document.getElementById('editRoomModal');
     if (modal) {
         clearFormError('edit-form-room');
         modal.style.display = 'flex';
     }
 
-    try {
-        const res = await fetch(`${API_BASE}/rooms`);
-        if (!res.ok) throw new Error('Không thể tải thông tin phòng');
-        const rooms = await res.json();
-        
-        // Tìm phòng theo thuộc tính roomNumber đúng thay vì .number
-        const room = rooms.find(r => r.roomNumber === roomNumber);
-
-        if (!room) {
-            log('Không tìm thấy thông tin phòng cần chỉnh sửa', true);
-            return;
-        }
-
-        // Đổ dữ liệu hiện tại vào Form chỉnh sửa
-        document.getElementById("editRoomNumber").value = room.roomNumber;
-        document.getElementById("editRoomArea").value = room.area || '';
-        document.getElementById("editRoomPrice").value = room.price || '';
-        document.getElementById("editRoomStatus").value = room.status || 'AVAILABLE';
-    } catch (err) {
-        log(err.message, true);
+    const room = cachedRooms.find(r => r.roomNumber === roomNumber);
+    if (!room) {
+        log('Không tìm thấy thông tin phòng cần chỉnh sửa', true);
+        return;
     }
+
+    document.getElementById("editRoomNumber").value = room.roomNumber;
+    document.getElementById("editRoomArea").value = room.area || '';
+    document.getElementById("editRoomPrice").value = room.price || '';
+    document.getElementById("editRoomStatus").value = room.status || 'AVAILABLE';
 }
 
 function closeEditRoom(){
@@ -266,7 +254,7 @@ function closeVehicleModal() {
     }
 }
 
-async function openEditVehicleModal(id) {
+function openEditVehicleModal(id) {
     const modal = document.getElementById('editVehicleModal');
     if (modal) {
         clearFormError('edit-form-vehicle');
@@ -274,10 +262,7 @@ async function openEditVehicleModal(id) {
     }
 
     try {
-        const res = await fetch(`${API_BASE}/vehicles`);
-        if (!res.ok) throw new Error('Không thể tải thông tin phương tiện');
-        const vehicles = await res.json();
-        const vehicle = vehicles.find(v => v.id === id);
+        const vehicle = cachedVehicles.find(v => v.id === id);
 
         if (!vehicle) {
             log('Không tìm thấy thông tin phương tiện cần chỉnh sửa', true);
@@ -356,11 +341,31 @@ window.addEventListener('click', (e) => {
 });
 
 // --- QUẢN LÝ PHÒNG TRỌ (ROOMS API) ---
+async function apiFetch(url, options = {}) {
+    const token = localStorage.getItem('token'); // sửa đúng tên key token bạn đang lưu
+    const headers = {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        ...(options.headers || {})
+    };
+
+    const res = await fetch(url, { ...options, headers });
+
+    // Nếu JWT hết hạn hoặc không hợp lệ -> xóa token và đá về trang đăng nhập ngay
+    if (res.status === 401 || res.status === 403) {
+        localStorage.removeItem('token');
+        window.location.href = '/login';
+        throw new Error('Phiên đăng nhập đã hết hạn, đang chuyển hướng...');
+    }
+
+    return res;
+}
 async function fetchRooms() {
     try {
-        const res = await fetch(`${API_BASE}/rooms`);
+        const res = await apiFetch(`${API_BASE}/rooms`);
         if (!res.ok) throw new Error('Không thể tải danh sách phòng');
         const rooms = await res.json();
+        cachedRooms = rooms;
         const tbody = document.getElementById('table-rooms-body');
         if (!tbody) return;
         tbody.innerHTML = '';
@@ -533,6 +538,8 @@ async function fetchRenters() {
         const res = await fetch(`${API_BASE}/renters`);
         if (!res.ok) throw new Error('Không thể tải danh sách khách thuê');
         const renters = await res.json();
+        cachedRenters = renters; // Lưu vào cache
+
         const tbody = document.getElementById('table-renters-body');
         if (!tbody) return;
         tbody.innerHTML = '';
@@ -655,6 +662,7 @@ async function fetchVehicles() {
         const res = await fetch(`${API_BASE}/vehicles`);
         if (!res.ok) throw new Error('Không thể tải danh sách phương tiện');
         const vehicles = await res.json();
+        cachedVehicles = vehicles;
         const tbody = document.getElementById('table-vehicles-body');
         if (!tbody) return;
         tbody.innerHTML = '';
@@ -771,6 +779,8 @@ async function fetchAccounts() {
         const res = await fetch(`${API_BASE}/accounts`);
         if (!res.ok) throw new Error('Không thể tải danh sách tài khoản');
         const accounts = await res.json();
+        cachedAccounts = accounts;
+        
         const tbody = document.getElementById('table-accounts-body');
         if (!tbody) return;
         tbody.innerHTML = '';
@@ -827,17 +837,14 @@ async function createAccount(e) {
     }
 }
 
-async function openEditAccountModal(id) {
+function openEditAccountModal(id) {
     const modal = document.getElementById('editAccountModal');
     if (modal) {
         clearFormError('edit-form-account');
         modal.style.display = 'flex';
     }
     try {
-        const res = await fetch(`${API_BASE}/accounts`);
-        if (!res.ok) throw new Error('Không thể tải thông tin tài khoản');
-        const accounts = await res.json();
-        const acc = accounts.find(item => String(item.id) === String(id));
+        const acc = cachedAccounts.find(item => String(item.id) === String(id));
         if (!acc) return;
 
         document.getElementById('editAccountId').value = acc.id;
@@ -893,34 +900,32 @@ async function deleteAccount(id) {
 
 // PAYMENT SEPAY
 // --- QUẢN LÝ LỊCH SỬ THANH TOÁN (PAYMENTS API) ---
-async function fetchPayments() {
+let currentPaymentsPage = 0;
+let totalPaymentsPages = 1;
+const PAYMENTS_PAGE_SIZE = 20;
+
+async function fetchPayments(page = currentPaymentsPage) {
     try {
-        const res = await fetch(`${API_BASE}/payments`);
+        const targetPage = Math.max(0, page);
+        const [res, summaryRes] = await Promise.all([
+            fetch(`${API_BASE}/payments?page=${targetPage}&size=${PAYMENTS_PAGE_SIZE}`),
+            fetch(`${API_BASE}/payments/summary`)
+        ]);
         if (!res.ok) throw new Error('Không thể tải lịch sử giao dịch thanh toán.');
-        const payments = await res.json();
-        
+        const pageData = await res.json();
+        const payments = Array.isArray(pageData) ? pageData : (pageData.content || []);
+
         const tbody = document.getElementById('table-payments-body');
         if (!tbody) return;
         tbody.innerHTML = '';
-        
-        let totalRevenue = 0;
-        
-        // Sắp xếp các thanh toán mới nhất hiển thị lên đầu
-        payments.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate));
 
-        payments.forEach(p => {
-            totalRevenue += p.amount;
-            
-            // Định dạng hiển thị ngày giờ (ví dụ: 14/07/2026, 19:15:30)
-            const date = new Date(p.paymentDate);
-            const formattedDate = date.toLocaleString('vi-VN');
-            
-            // Logic kiểm tra hiển thị số phòng
-            const roomDisplay = p.roomNumber 
-                ? `Phòng ${p.roomNumber}` 
+        const rowsHtml = payments.map(p => {
+            const formattedDate = new Date(p.paymentDate).toLocaleString('vi-VN');
+            const roomDisplay = p.roomNumber
+                ? `Phòng ${p.roomNumber}`
                 : `<span class="status-tag maintenance" style="font-size: 0.75rem; border-radius: 4px; font-weight: bold; text-transform: uppercase;">Chưa gán phòng</span>`;
-            
-            tbody.innerHTML += `
+
+            return `
                 <tr>
                     <td data-label="Giao dịch ID" style="font-family: monospace; font-weight: 600; color: var(--text-muted);">${p.transactionId}</td>
                     <td data-label="Số phòng" style="font-weight: bold; font-family: monospace;">
@@ -938,18 +943,41 @@ async function fetchPayments() {
                 </tr>
             `;
         });
-        
+        tbody.innerHTML = rowsHtml.join('');
+
+        // Cập nhật trạng thái phân trang
+        currentPaymentsPage = pageData.number ?? targetPage;
+        totalPaymentsPages = Math.max(1, pageData.totalPages ?? 1);
+        const totalElements = pageData.totalElements ?? payments.length;
+
+        const pageInfoEl = document.getElementById('payments-page-info');
+        if (pageInfoEl) {
+            pageInfoEl.textContent = `Trang ${currentPaymentsPage + 1} / ${totalPaymentsPages} (Tổng ${totalElements} giao dịch)`;
+        }
+        const prevBtn = document.getElementById('btn-payments-prev');
+        if (prevBtn) prevBtn.disabled = pageData.first ?? (currentPaymentsPage <= 0);
+        const nextBtn = document.getElementById('btn-payments-next');
+        if (nextBtn) nextBtn.disabled = pageData.last ?? (currentPaymentsPage + 1 >= totalPaymentsPages);
+
         // Cập nhật các thẻ thông số thống kê ở đầu trang
-        const revenueEl = document.getElementById('stat-total-revenue');
-        if (revenueEl) revenueEl.textContent = `${totalRevenue.toLocaleString()} đ`;
-        
-        const txEl = document.getElementById('stat-total-tx');
-        if (txEl) txEl.textContent = payments.length;
-        
-        log(`Đã cập nhật thành công ${payments.length} hóa đơn thanh toán.`);
+        if (summaryRes && summaryRes.ok) {
+            const summary = await summaryRes.json();
+            const revenueEl = document.getElementById('stat-total-revenue');
+            if (revenueEl) revenueEl.textContent = `${Number(summary.totalRevenue || 0).toLocaleString()} đ`;
+            const txEl = document.getElementById('stat-total-tx');
+            if (txEl) txEl.textContent = summary.totalCount ?? totalElements;
+        }
+
+        log(`Đã tải trang ${currentPaymentsPage + 1}/${totalPaymentsPages} (${payments.length} giao dịch).`);
     } catch (err) {
         log(err.message, true);
     }
+}
+
+function changePaymentsPage(delta) {
+    const nextPage = currentPaymentsPage + delta;
+    if (nextPage < 0 || nextPage >= totalPaymentsPages) return;
+    fetchPayments(nextPage);
 }
 
 // Khởi tạo trang theo dõi trạng thái thanh toán phòng
@@ -2539,4 +2567,7 @@ function handleBulkRowFileSelect(event, roomNumber) {
     placeholderEl.style.display = 'none';
     statusEl.innerHTML = '<span style="color:#2563eb;">Đã chọn ảnh mới. Bấm <b>ĐIỀN BẰNG AI</b> ở trên để đọc số.</span>';
 }
-
+function getOptimizedImageUrl(url, width = 100) {
+    if (!url || !url.includes('/upload/')) return url;
+    return url.replace('/upload/', `/upload/f_auto,q_auto,w_${width}/`);
+}

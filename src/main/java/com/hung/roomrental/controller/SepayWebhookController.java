@@ -1,6 +1,7 @@
 package com.hung.roomrental.controller;
 
 import com.hung.roomrental.dto.BillTotalDto;
+import com.hung.roomrental.dto.PaymentSummaryDto;
 import com.hung.roomrental.dto.RoomPaidSumDto;
 import com.hung.roomrental.dto.RoomPaymentStatusDto;
 import com.hung.roomrental.dto.RoomPriceDto;
@@ -34,11 +35,15 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
+
 @RestController
 @RequestMapping("/api/payments")
-@SuppressWarnings({"rawtypes", "unchecked"})
+@SuppressWarnings({ "rawtypes", "unchecked" })
 public class SepayWebhookController {
 
     @Autowired
@@ -52,6 +57,9 @@ public class SepayWebhookController {
 
     @Autowired
     private UtilityBillRepository utilityBillRepo;
+
+    @Autowired
+    private CacheManager cacheManager;
 
     private final String API_KEY = System.getenv("SEPAY_API_KEY");
 
@@ -77,8 +85,14 @@ public class SepayWebhookController {
         return ResponseEntity.ok(paymentRepo.findAll(Sort.by("paymentDate").descending()));
     }
 
+    @GetMapping("/summary")
+    @Cacheable(value = "payments", key = "'SUMMARY'")
+    public ResponseEntity<PaymentSummaryDto> getPaymentSummary() {
+        return ResponseEntity.ok(paymentRepo.getPaymentSummary());
+    }
+
     @PostMapping("/sepay-webhook")
-    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
+    @CacheEvict(value = "payments", allEntries = true)
     public ResponseEntity handleWebhook(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody SepayWebhookRequest request) {
@@ -114,12 +128,15 @@ public class SepayWebhookController {
                     .build();
 
             paymentRepo.save(newPayment);
+            evictRoomStatusCache(billingMonth);
 
             if (roomNumber != null) {
-                System.out.println("✅ Tự động xác nhận thanh toán thành công " + request.getTransferAmount() + "đ cho phòng: " + roomNumber);
+                System.out.println("✅ Tự động xác nhận thanh toán thành công " + request.getTransferAmount()
+                        + "đ cho phòng: " + roomNumber);
             } else {
-                System.out.println("❌ Không tìm thấy bất kỳ số phòng 3 chữ số nào hợp lệ trong dữ liệu giao dịch: subAccount="
-                        + request.getSubAccount() + ", content=" + request.getContent());
+                System.out.println(
+                        "❌ Không tìm thấy bất kỳ số phòng 3 chữ số nào hợp lệ trong dữ liệu giao dịch: subAccount="
+                                + request.getSubAccount() + ", content=" + request.getContent());
             }
             return ResponseEntity.ok("Xử lý thành công");
 
@@ -145,7 +162,8 @@ public class SepayWebhookController {
                 System.out.println("🔍 Phát hiện số phòng hợp lệ từ chuỗi: " + candidate);
                 return candidate;
             } else {
-                System.out.println("🔍 Phát hiện cụm 3 số '" + candidate + "' nhưng số phòng này không tồn tại trong DB, tiếp tục tìm...");
+                System.out.println("🔍 Phát hiện cụm 3 số '" + candidate
+                        + "' nhưng số phòng này không tồn tại trong DB, tiếp tục tìm...");
             }
         }
 
@@ -153,8 +171,9 @@ public class SepayWebhookController {
     }
 
     @GetMapping("/room-status")
-    @Cacheable(value = "paymentRoomStatus", key = "#month != null && !#month.isBlank() ? #month : 'CURRENT'")
-    public ResponseEntity<List<RoomPaymentStatusDto>> getRoomPaymentStatus(@RequestParam(value = "month", required = false) String month) {
+    @Cacheable(value = "paymentRoomStatus", key = "#month != null && !#month.isBlank() ? #month : T(java.time.LocalDate).now().format(T(java.time.format.DateTimeFormatter).ofPattern('yyyy-MM'))")
+    public ResponseEntity<List<RoomPaymentStatusDto>> getRoomPaymentStatus(
+            @RequestParam(value = "month", required = false) String month) {
         if (month == null || month.isBlank()) {
             month = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
         }
@@ -246,7 +265,7 @@ public class SepayWebhookController {
     }
 
     @PutMapping("/{id}/assign-room")
-    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
+    @CacheEvict(value = "payments", allEntries = true)
     public ResponseEntity assignRoomToPayment(
             @PathVariable Long id,
             @RequestParam("roomNumber") String roomNumber) {
@@ -264,11 +283,13 @@ public class SepayWebhookController {
         } else {
             p.setRoomNumber(null);
         }
-        return ResponseEntity.ok(paymentRepo.save(p));
+        Payment saved = paymentRepo.save(p);
+        evictRoomStatusCache(saved.getBillingMonth());
+        return ResponseEntity.ok(saved);
     }
 
     @PostMapping("/cash-payment")
-    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
+    @CacheEvict(value = "payments", allEntries = true)
     public ResponseEntity createCashPayment(@RequestBody Map payload) {
         try {
             String roomNumber = (String) payload.get("roomNumber");
@@ -299,8 +320,10 @@ public class SepayWebhookController {
                     .build();
 
             paymentRepo.save(newPayment);
+            evictRoomStatusCache(billingMonth);
 
-            System.out.println("✅ Ghi nhận đóng tiền mặt thành công cho phòng " + roomNumber + ", Số tiền: " + amount + "đ");
+            System.out.println(
+                    "✅ Ghi nhận đóng tiền mặt thành công cho phòng " + roomNumber + ", Số tiền: " + amount + "đ");
             return ResponseEntity.ok(newPayment);
 
         } catch (Exception e) {
@@ -310,7 +333,10 @@ public class SepayWebhookController {
 
     @PostMapping("/room/{roomNumber}/cancel-payments")
     @Transactional
-    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(value = "payments", allEntries = true),
+            @CacheEvict(value = "paymentRoomStatus", key = "#month")
+    })
     public ResponseEntity cancelRoomPayments(
             @PathVariable String roomNumber,
             @RequestParam("month") String month) {
@@ -336,11 +362,21 @@ public class SepayWebhookController {
                 }
             }
 
-            System.out.println("🔄 Hủy thanh toán thành công cho phòng " + roomNumber + ". Đã xóa " + deletedCount + " GD tiền mặt, gỡ gán " + unassignedCount + " GD SePay.");
+            System.out.println("🔄 Hủy thanh toán thành công cho phòng " + roomNumber + ". Đã xóa " + deletedCount
+                    + " GD tiền mặt, gỡ gán " + unassignedCount + " GD SePay.");
             return ResponseEntity.ok("Đã hủy thành công " + (deletedCount + unassignedCount) + " giao dịch.");
 
         } catch (Exception e) {
             return ResponseEntity.status(500).body("Lỗi máy chủ nội bộ: " + e.getMessage());
+        }
+    }
+
+    private void evictRoomStatusCache(String month) {
+        if (month != null && !month.isBlank()) {
+            Cache cache = cacheManager.getCache("paymentRoomStatus");
+            if (cache != null) {
+                cache.evict(month);
+            }
         }
     }
 }

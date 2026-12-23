@@ -25,9 +25,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-
 
 @RestController
 @RequestMapping("/api/utility-bills")
@@ -42,6 +43,9 @@ public class UtilityBillController {
     @Autowired
     private ElectricMeterReadingRepository meterRepo;
 
+    @Autowired
+    private CacheManager cacheManager;
+
     @GetMapping
     public ResponseEntity<?> getAllBills(
             @RequestParam(value = "month", required = false) String month,
@@ -53,8 +57,7 @@ public class UtilityBillController {
             Pageable pageable = PageRequest.of(
                     safePage,
                     safeSize,
-                    Sort.by("billingMonth").descending().and(Sort.by("roomNumber").ascending())
-            );
+                    Sort.by("billingMonth").descending().and(Sort.by("roomNumber").ascending()));
             if (month != null && !month.isBlank()) {
                 return ResponseEntity.ok(billRepo.findByBillingMonth(month, pageable));
             }
@@ -87,7 +90,7 @@ public class UtilityBillController {
             String prevMonth = date.format(DateTimeFormatter.ofPattern("yyyy-MM"));
 
             Optional<UtilityBill> prevBill = billRepo.findByRoomNumberAndBillingMonth(roomNumber, prevMonth);
-            
+
             java.util.Map<String, Object> response = new java.util.HashMap<>();
             if (prevBill.isPresent()) {
                 response.put("oldElectricity", prevBill.get().getNewElectricity());
@@ -101,7 +104,7 @@ public class UtilityBillController {
     }
 
     @PostMapping
-    @CacheEvict(value = {"utilityBoard", "paymentRoomStatus"}, allEntries = true)
+    @CacheEvict(value = { "utilityBoard", "paymentRoomStatus" }, key = "#newBill.billingMonth")
     public ResponseEntity<?> createOrUpdateBill(@RequestBody UtilityBill newBill) {
         if (newBill.getRoomNumber() == null || newBill.getRoomNumber().isBlank()) {
             return ResponseEntity.badRequest().body("Số phòng không được bỏ trống.");
@@ -119,8 +122,9 @@ public class UtilityBillController {
             newBill.setRoomPrice(r.getPrice());
         }
 
-        Optional<UtilityBill> existingOpt = billRepo.findByRoomNumberAndBillingMonth(newBill.getRoomNumber(), newBill.getBillingMonth());
-        
+        Optional<UtilityBill> existingOpt = billRepo.findByRoomNumberAndBillingMonth(newBill.getRoomNumber(),
+                newBill.getBillingMonth());
+
         UtilityBill billToSave;
         if (existingOpt.isPresent()) {
             UtilityBill existing = existingOpt.get();
@@ -142,10 +146,18 @@ public class UtilityBillController {
     }
 
     @DeleteMapping("/{id}")
-    @CacheEvict(value = {"utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> deleteBill(@PathVariable Long id) {
         return billRepo.findById(id).map(b -> {
+            String month = b.getBillingMonth();
             billRepo.delete(b);
+            if (month != null && !month.isBlank()) {
+                Cache boardCache = cacheManager.getCache("utilityBoard");
+                if (boardCache != null)
+                    boardCache.evict(month);
+                Cache statusCache = cacheManager.getCache("paymentRoomStatus");
+                if (statusCache != null)
+                    statusCache.evict(month);
+            }
             return ResponseEntity.ok().build();
         }).orElse(ResponseEntity.notFound().build());
     }

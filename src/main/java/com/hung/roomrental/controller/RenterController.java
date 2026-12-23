@@ -1,5 +1,6 @@
 package com.hung.roomrental.controller;
 
+import com.hung.roomrental.dto.RenterSummaryDto;
 import com.hung.roomrental.entity.Renter;
 import com.hung.roomrental.entity.Room;
 import com.hung.roomrental.entity.RoomStatus;
@@ -31,19 +32,13 @@ public class RenterController {
 
     @GetMapping
     @Cacheable("renters")
-    public List<Renter> getAllRenters() {
-        List<Renter> renters = renterRepo.findAll();
-        for (Renter r : renters) {
-            if (r.getRoom() != null) {
-                r.setRoomNumber(r.getRoom().getRoomNumber());
-            }
-        }
-        return renters;
+    public List<RenterSummaryDto> getAllRenters() {
+        return renterRepo.findAllRenterSummaries();
     }
 
     @PostMapping
     @Transactional
-    @CacheEvict(value = {"renters", "rooms", "utilityBoard"}, allEntries = true)
+    @CacheEvict(value = { "renters", "rooms", "utilityBoard" }, allEntries = true)
     public ResponseEntity<?> createRenter(@RequestBody Renter newRenter) {
         try {
             String targetRoomNumber = null;
@@ -68,7 +63,9 @@ public class RenterController {
             entity.setId(generatedId);
             entity.setFullName(newRenter.getFullName() != null ? newRenter.getFullName().trim() : null);
             entity.setCccdNumber(newRenter.getCccdNumber() != null ? newRenter.getCccdNumber().trim() : null);
-            entity.setPhone(newRenter.getPhone() != null && !newRenter.getPhone().isBlank() ? newRenter.getPhone().trim() : null);
+            entity.setPhone(
+                    newRenter.getPhone() != null && !newRenter.getPhone().isBlank() ? newRenter.getPhone().trim()
+                            : null);
             entity.setDob(newRenter.getDob());
             entity.setRoom(existingRoom);
             entity.setRoomNumber(targetRoomNumber);
@@ -89,7 +86,7 @@ public class RenterController {
 
     @DeleteMapping("/{id}")
     @Transactional
-    @CacheEvict(value = {"renters", "rooms", "utilityBoard"}, allEntries = true)
+    @CacheEvict(value = { "renters", "rooms", "utilityBoard" }, allEntries = true)
     public ResponseEntity<?> deleteRenter(@PathVariable String id) {
         return renterRepo.findById(id).map(r -> {
             String roomNumber = (r.getRoom() != null) ? r.getRoom().getRoomNumber() : null;
@@ -113,7 +110,7 @@ public class RenterController {
 
     @PutMapping("/{id}")
     @Transactional
-    @CacheEvict(value = {"renters", "rooms", "utilityBoard"}, allEntries = true)
+    @CacheEvict(value = { "renters", "rooms", "utilityBoard" }, allEntries = true)
     public ResponseEntity<?> updateRenter(
             @PathVariable String id,
             @RequestBody Renter updated) {
@@ -136,7 +133,8 @@ public class RenterController {
                 return ResponseEntity.ok(renterRepo.saveAndFlush(r));
             }
 
-            // Trường hợp 2: Đổi phòng -> thay thế trigger after_renter_update (đổi sang ID mới)
+            // Trường hợp 2: Đổi phòng -> thay thế trigger after_renter_update (đổi sang ID
+            // mới)
             Room targetRoom = roomRepo.findById(newRoomNumber)
                     .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng " + newRoomNumber));
 

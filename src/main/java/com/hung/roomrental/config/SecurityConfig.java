@@ -47,7 +47,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Tài nguyên public & Webhook bên thứ 3
                 .requestMatchers("/login.html", "/css/**", "/js/**").permitAll()
-                .requestMatchers("/api/ping", "/api/payments/sepay-webhook", "/api/sync/**").permitAll()
+                .requestMatchers("/api/ping", "/actuator/health", "/api/payments/sepay-webhook", "/api/sync/**").permitAll()
                 // Các trang quản lý và API chỉ dành cho ADMIN
                 .anyRequest().hasRole("ADMIN")
             )

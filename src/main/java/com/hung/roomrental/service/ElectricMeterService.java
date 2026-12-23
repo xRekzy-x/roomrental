@@ -8,15 +8,20 @@ import com.hung.roomrental.repository.RoomRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,7 +31,9 @@ public class ElectricMeterService {
     private final ElectricMeterReadingRepository meterReadingRepository;
     private final RoomRepository roomRepository;
     private final Cloudinary cloudinary;
-    private final RestClient restClient = RestClient.create();
+    private final CloudinaryAsyncService cloudinaryAsyncService;
+    private final TransactionTemplate transactionTemplate;
+    private final RestClient restClient;
 
     @Value("${gemini.api.key}")
     private String geminiApiKey;
@@ -34,53 +41,73 @@ public class ElectricMeterService {
     public ElectricMeterService(
             ElectricMeterReadingRepository meterReadingRepository,
             RoomRepository roomRepository,
-            Cloudinary cloudinary
-    ) {
+            Cloudinary cloudinary,
+            CloudinaryAsyncService cloudinaryAsyncService,
+            TransactionTemplate transactionTemplate) {
         this.meterReadingRepository = meterReadingRepository;
         this.roomRepository = roomRepository;
         this.cloudinary = cloudinary;
+        this.cloudinaryAsyncService = cloudinaryAsyncService;
+        this.transactionTemplate = transactionTemplate;
+
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(3));
+        requestFactory.setReadTimeout(Duration.ofSeconds(8));
+        this.restClient = RestClient.builder()
+                .requestFactory(requestFactory)
+                .build();
     }
 
-    @Transactional
     public ElectricMeterReading saveMonthlyReading(
             String roomNumber,
             String billingMonth,
             Integer meterValue,
-            MultipartFile imageFile
-    ) throws IOException {
+            MultipartFile imageFile) throws IOException {
         if (!roomRepository.existsById(roomNumber)) {
             throw new EntityNotFoundException("Không tìm thấy phòng: " + roomNumber);
         }
 
+        // Upload ảnh lên Cloudinary NGOÀI transaction để không giữ kết nối DB
         Map<?, ?> uploadResult = cloudinary.uploader().upload(
                 imageFile.getBytes(),
                 ObjectUtils.asMap(
                         "folder", "roomrental/electric-meters/" + roomNumber,
                         "public_id", billingMonth + "_" + System.currentTimeMillis(),
-                        "resource_type", "image"
-                )
-        );
+                        "resource_type", "image"));
         String imageUrl = uploadResult.get("secure_url").toString();
-        String publicId = uploadResult.get("public_id").toString();
+        String newPublicId = uploadResult.get("public_id").toString();
 
-        ElectricMeterReading reading = meterReadingRepository
-                .findByRoomNumberAndBillingMonth(roomNumber, billingMonth)
-                .orElseGet(ElectricMeterReading::new);
+        AtomicReference<String> oldPublicIdRef = new AtomicReference<>();
+        ElectricMeterReading saved;
+        try {
+            saved = transactionTemplate.execute(status -> {
+                ElectricMeterReading reading = meterReadingRepository
+                        .findByRoomNumberAndBillingMonth(roomNumber, billingMonth)
+                        .orElseGet(ElectricMeterReading::new);
 
-        if (reading.getPublicId() != null && !reading.getPublicId().isBlank()) {
-            try {
-                cloudinary.uploader().destroy(reading.getPublicId(), ObjectUtils.emptyMap());
-            } catch (Exception ignored) {
-            }
+                if (reading.getPublicId() != null && !reading.getPublicId().isBlank()) {
+                    oldPublicIdRef.set(reading.getPublicId());
+                }
+
+                reading.setRoomNumber(roomNumber);
+                reading.setBillingMonth(billingMonth);
+                reading.setMeterValue(meterValue);
+                reading.setImageUrl(imageUrl);
+                reading.setPublicId(newPublicId);
+
+                return meterReadingRepository.save(reading);
+            });
+        } catch (RuntimeException ex) {
+            cloudinaryAsyncService.destroyImageAsync(newPublicId);
+            throw ex;
         }
 
-        reading.setRoomNumber(roomNumber);
-        reading.setBillingMonth(billingMonth);
-        reading.setMeterValue(meterValue);
-        reading.setImageUrl(imageUrl);
-        reading.setPublicId(publicId);
+        String oldPublicId = oldPublicIdRef.get();
+        if (oldPublicId != null && !oldPublicId.isBlank()) {
+            cloudinaryAsyncService.destroyImageAsync(oldPublicId);
+        }
 
-        return meterReadingRepository.save(reading);
+        return saved;
     }
 
     public List<ElectricMeterReading> getHistoryByRoom(String roomNumber) {
@@ -90,20 +117,62 @@ public class ElectricMeterService {
     public ElectricMeterReading getByRoomAndMonth(String roomNumber, String billingMonth) {
         return meterReadingRepository.findByRoomNumberAndBillingMonth(roomNumber, billingMonth)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        "Chưa có dữ liệu đồng hồ điện phòng " + roomNumber + " kỳ " + billingMonth
-                ));
+                        "Chưa có dữ liệu đồng hồ điện phòng " + roomNumber + " kỳ " + billingMonth));
     }
 
-    public Integer recognizeMeterValueWithRetry(MultipartFile imageFile, Integer oldValue, int maxDiff) throws IOException {
+    public Integer recognizeMeterValueWithRetry(MultipartFile imageFile, Integer oldValue, int maxDiff)
+            throws IOException {
+        return recognizeFromBytes(
+                imageFile.getBytes(),
+                imageFile.getContentType() != null ? imageFile.getContentType() : "image/jpeg",
+                oldValue,
+                maxDiff,
+                null);
+    }
+
+    @Async("taskExecutor")
+    public void streamRecognizeMeterValue(
+            byte[] imageBytes,
+            String mimeType,
+            Integer oldValue,
+            int maxDiff,
+            SseEmitter emitter) {
+        try {
+            sendSseEvent(emitter, "status", Map.of("message", "Đang gửi ảnh tới AI nhận diện..."));
+            Integer value = recognizeFromBytes(imageBytes, mimeType, oldValue, maxDiff, emitter);
+            if (value == null) {
+                sendSseEvent(emitter, "result", Map.of(
+                        "meterValue", "",
+                        "message", "Không nhận ra chỉ số hợp lệ sau 3 lần thử, vui lòng nhập tay"));
+            } else {
+                sendSseEvent(emitter, "result", Map.of("meterValue", value));
+            }
+            emitter.complete();
+        } catch (Exception e) {
+            try {
+                sendSseEvent(emitter, "error", Map.of("error", "Lỗi AI nhận diện: " + e.getMessage()));
+            } catch (Exception ignored) {
+            }
+            emitter.completeWithError(e);
+        }
+    }
+
+    private Integer recognizeFromBytes(
+            byte[] imageBytes,
+            String mimeType,
+            Integer oldValue,
+            int maxDiff,
+            SseEmitter emitter) {
         if (geminiApiKey == null || geminiApiKey.isBlank() || geminiApiKey.contains("DÁN_API_KEY")) {
             throw new IllegalStateException("Chưa cấu hình gemini.api.key trong application.properties");
         }
 
-        int maxRetries = 5;
-        byte[] imageBytes = imageFile.getBytes();
-        String mimeType = imageFile.getContentType() != null ? imageFile.getContentType() : "image/jpeg";
-
+        int maxRetries = 3;
         for (int attempt = 1; attempt <= maxRetries; attempt++) {
+            if (emitter != null) {
+                sendSseEvent(emitter, "status",
+                        Map.of("message", "Đang đọc số công-tơ (lần " + attempt + "/" + maxRetries + ")..."));
+            }
             double temperature = (attempt == 1) ? 0.0 : 0.25;
             Integer candidate = callGeminiVision(imageBytes, mimeType, oldValue, maxDiff, temperature);
 
@@ -120,11 +189,21 @@ public class ElectricMeterService {
         return null;
     }
 
-    private Integer callGeminiVision(byte[] imageBytes, String mimeType, Integer oldValue, int maxDiff, double temperature) {
+    private void sendSseEvent(SseEmitter emitter, String eventName, Object data) {
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+        } catch (IOException ignored) {
+        }
+    }
+
+    private Integer callGeminiVision(byte[] imageBytes, String mimeType, Integer oldValue, int maxDiff,
+            double temperature) {
         String base64Image = Base64.getEncoder().encodeToString(imageBytes);
 
         String rangeHint = (oldValue != null)
-                ? String.format("Lưu ý quan trọng: Chỉ số tháng trước là %d kWh, nên chỉ số hợp lệ lần này thường nằm trong khoảng từ %d đến %d.", oldValue, oldValue, oldValue + maxDiff)
+                ? String.format(
+                        "Lưu ý quan trọng: Chỉ số tháng trước là %d kWh, nên chỉ số hợp lệ lần này thường nằm trong khoảng từ %d đến %d.",
+                        oldValue, oldValue, oldValue + maxDiff)
                 : "";
 
         String prompt = """
@@ -147,17 +226,13 @@ public class ElectricMeterService {
                                 Map.of("text", prompt),
                                 Map.of("inline_data", Map.of(
                                         "mime_type", mimeType,
-                                        "data", base64Image
-                                ))
-                        ))
-                ),
+                                        "data", base64Image))))),
                 "generationConfig", Map.of(
                         "temperature", temperature,
-                        "response_mime_type", "application/json"
-                )
-        );
+                        "response_mime_type", "application/json"));
 
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + geminiApiKey;
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="
+                + geminiApiKey;
 
         try {
             String rawResponse = restClient.post()
@@ -167,10 +242,11 @@ public class ElectricMeterService {
                     .retrieve()
                     .body(String.class);
 
-            if (rawResponse == null || rawResponse.isBlank()) return null;
+            if (rawResponse == null || rawResponse.isBlank())
+                return null;
 
-            // Bắt cả 2 trường hợp JSON escaped (\"whiteDigits\": \"03482\") và thường ("whiteDigits": "03482")
-            Pattern pattern = Pattern.compile("\\\\\"whiteDigits\\\\\"\\s*:\\s*\\\\\"(\\d+)\\\\\"|\"whiteDigits\"\\s*:\\s*\"(\\d+)\"");
+            Pattern pattern = Pattern
+                    .compile("\\\\\"whiteDigits\\\\\"\\s*:\\s*\\\\\"(\\d+)\\\\\"|\"whiteDigits\"\\s*:\\s*\"(\\d+)\"");
             Matcher matcher = pattern.matcher(rawResponse);
 
             if (matcher.find()) {

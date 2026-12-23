@@ -4,8 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Room Rental - Lịch sử thanh toán</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <script src="/js/app.js?v=3"></script>
+    <link rel="stylesheet" href="/css/style.css?v=15">
+    <script src="/js/common.js?v=15" defer></script>
+    <script src="/js/payments.js?v=15" defer></script>
 </head>
 <body>
 
@@ -60,6 +61,13 @@
                         <!-- Dữ liệu JS sẽ tự động điền vào đây -->
                     </tbody>
                 </table>
+            </div>
+            <div id="payments-pagination" style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+                <span id="payments-page-info" style="font-size: 0.85rem; color: var(--text-muted);"></span>
+                <div style="display: flex; gap: 0.5rem;">
+                    <button id="btn-payments-prev" onclick="changePaymentsPage(-1)" class="btn btn-secondary" style="width: auto; padding: 0.4rem 0.9rem;">← Trang trước</button>
+                    <button id="btn-payments-next" onclick="changePaymentsPage(1)" class="btn btn-secondary" style="width: auto; padding: 0.4rem 0.9rem;">Trang sau →</button>
+                </div>
             </div>
         </div>
 

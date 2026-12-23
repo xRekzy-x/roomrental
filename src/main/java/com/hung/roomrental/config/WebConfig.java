@@ -1,22 +1,70 @@
 package com.hung.roomrental.config;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.filter.ShallowEtagHeaderFilter;
 
+import java.io.IOException;
+import java.util.Locale;
+
 /**
- * Cấu hình Web tối ưu truyền tải HTTP (ETag 304 Not Modified cho API GET).
+ * Cấu hình Web tối ưu truyền tải HTTP:
+ * 1. ETag (304 Not Modified) cho API GET (loại trừ SSE stream để không buffer).
+ * 2. Server-Timing header giúp đo thời gian xử lý thực tế từng API (ms).
  */
 @Configuration
 public class WebConfig {
 
     @Bean
     public FilterRegistrationBean<ShallowEtagHeaderFilter> shallowEtagHeaderFilter() {
+        ShallowEtagHeaderFilter etagFilter = new ShallowEtagHeaderFilter() {
+            @Override
+            protected boolean shouldNotFilter(HttpServletRequest request) {
+                String uri = request.getRequestURI();
+                String accept = request.getHeader("Accept");
+                return (uri != null && uri.endsWith("-stream"))
+                        || (accept != null && accept.contains("text/event-stream"));
+            }
+        };
         FilterRegistrationBean<ShallowEtagHeaderFilter> filterRegistrationBean =
-                new FilterRegistrationBean<>(new ShallowEtagHeaderFilter());
+                new FilterRegistrationBean<>(etagFilter);
         filterRegistrationBean.addUrlPatterns("/api/*");
         filterRegistrationBean.setName("etagFilter");
+        filterRegistrationBean.setOrder(Ordered.LOWEST_PRECEDENCE - 10);
         return filterRegistrationBean;
+    }
+
+    @Bean
+    public FilterRegistrationBean<OncePerRequestFilter> serverTimingFilter() {
+        OncePerRequestFilter timingFilter = new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    HttpServletRequest request,
+                    HttpServletResponse response,
+                    FilterChain filterChain
+            ) throws ServletException, IOException {
+                long startNanos = System.nanoTime();
+                try {
+                    filterChain.doFilter(request, response);
+                } finally {
+                    double durationMs = (System.nanoTime() - startNanos) / 1_000_000.0;
+                    if (!response.isCommitted()) {
+                        response.addHeader("Server-Timing", String.format(Locale.US, "app;dur=%.1f", durationMs));
+                    }
+                }
+            }
+        };
+        FilterRegistrationBean<OncePerRequestFilter> registration = new FilterRegistrationBean<>(timingFilter);
+        registration.addUrlPatterns("/api/*");
+        registration.setName("serverTimingFilter");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+        return registration;
     }
 }
