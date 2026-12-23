@@ -15,7 +15,7 @@ function log(message, isError = false) {
 
 // BƯỚC KHỞI CHẠY (Tự phát hiện trang đang mở)
 document.addEventListener('DOMContentLoaded', () => {
-    
+
     injectSharedHeaderAndNav();
     // Ràng buộc các sự kiện Submit Form (nếu có trong trang)
     bindFormEvents();
@@ -25,19 +25,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.getElementById('table-renters-body')) fetchRenters();
     if (document.getElementById('table-vehicles-body')) fetchVehicles();
     if (document.getElementById('table-accounts-body')) fetchAccounts();
-    if (document.getElementById('table-payments-body')) fetchPayments(); 
+    if (document.getElementById('table-payments-body')) fetchPayments();
     if (document.getElementById('table-unpaid-body')) initPaymentRoomsPage();
 });
 function errorHandler(err) {
-    let message = err.message;  
+    let message = err.message;
     if (message.includes("Duplicate")) {
-        if (message.includes("username")) 
-            message = "Tên đăng nhập đã tồn tại!"; 
-        else if (message.includes("renter.cccd_number")) 
+        if (message.includes("username"))
+            message = "Tên đăng nhập đã tồn tại!";
+        else if (message.includes("renter.cccd_number"))
             message = "CCCD đã tồn tại!";
-        else if(message.includes("renter.phone"))
+        else if (message.includes("renter.phone"))
             message = "Số điện thoại đã tồn tại!";
-        else if (message.includes("vehicle.plate_number")) 
+        else if (message.includes("vehicle.plate_number"))
             message = "Biển số xe đã tồn tại!";
         else
             message = "Dữ liệu đã tồn tại!";
@@ -77,7 +77,7 @@ function injectSharedHeaderAndNav() {
 
     // Nạp nội dung Header
     if (headerElement) {
-            headerElement.innerHTML = `
+        headerElement.innerHTML = `
                 <button class="menu-toggle" onclick="toggleMobileMenu()">
                     <span class="bar"></span>
                     <span class="bar"></span>
@@ -93,7 +93,7 @@ function injectSharedHeaderAndNav() {
                     </div>
                 </div>
             `;
-        }
+    }
 
     // Nạp nội dung Navigation đi kèm nút 3 gạch cho Mobile
     if (navContainer) {
@@ -137,7 +137,7 @@ function closeRoomModal() {
     }
 }
 
-function openEditRenterModal(id){
+function openEditRenterModal(id) {
     const modal = document.getElementById('editRenterModal');
     if (modal) {
         clearFormError('edit-form-renter');
@@ -146,21 +146,21 @@ function openEditRenterModal(id){
 
     const renter = cachedRenters.find(r => r.id === id);
 
-    if(!renter) return;
+    if (!renter) return;
 
-    document.getElementById("editRenterId").value=id;
+    document.getElementById("editRenterId").value = id;
 
-    document.getElementById("editFullName").value=renter.fullName;
+    document.getElementById("editFullName").value = renter.fullName;
 
-    document.getElementById("editPhone").value=renter.phone;
+    document.getElementById("editPhone").value = renter.phone;
 
-    document.getElementById("editRoomNumber").value=renter.roomNumber;
+    document.getElementById("editRoomNumber").value = renter.roomNumber;
 
     document.getElementById("editRenterModal")
-            .classList.remove("hidden");
+        .classList.remove("hidden");
 }
 
-function closeEditRenter(){
+function closeEditRenter() {
     const modal = document.getElementById('editRenterModal');
     if (modal) {
         clearFormError('edit-form-renter');
@@ -187,7 +187,7 @@ function openEditRoomModal(roomNumber) {
     document.getElementById("editRoomStatus").value = room.status || 'AVAILABLE';
 }
 
-function closeEditRoom(){
+function closeEditRoom() {
     const modal = document.getElementById('editRoomModal');
     if (modal) {
         clearFormError('edit-form-room');
@@ -324,7 +324,7 @@ window.addEventListener('click', (e) => {
     const assignRoomModal = document.getElementById('assignRoomModal');
     const roomDetailModal = document.getElementById('room-detail-modal');
     const meterPhotoModal = document.getElementById('meter-photo-modal');
-    
+
 
     if (e.target === roomModal) closeRoomModal();
     if (e.target === renterModal) closeRenterModal();
@@ -459,7 +459,7 @@ async function openRoomDetailModal(roomNumber) {
         // Nạp thông tin phòng
         document.getElementById('detail-room-area').textContent = data.area || '-';
         document.getElementById('detail-room-price').textContent = parseFloat(data.price).toLocaleString();
-        
+
         const statusClass = data.status.toLowerCase();
         document.getElementById('detail-room-status').innerHTML = `<span class="status-tag ${statusClass}">${data.status}</span>`;
         document.getElementById('detail-room-renters-count').textContent = data.currentRenters || 0;
@@ -716,7 +716,7 @@ async function createVehicle(e) {
             try {
                 const data = await res.text(); // Nhận thông tin chi tiết (ví dụ: "Phòng trọ mang số X không tồn tại!")
                 if (data) errorMessage = data;
-            } catch {}
+            } catch { }
             throw new Error(errorMessage);
         }
 
@@ -780,7 +780,7 @@ async function fetchAccounts() {
         if (!res.ok) throw new Error('Không thể tải danh sách tài khoản');
         const accounts = await res.json();
         cachedAccounts = accounts;
-        
+
         const tbody = document.getElementById('table-accounts-body');
         if (!tbody) return;
         tbody.innerHTML = '';
@@ -937,7 +937,7 @@ async function fetchPayments(page = currentPaymentsPage) {
                         <button onclick="openAssignRoomModal(${p.id}, '${p.roomNumber || ''}')" class="btn btn-primary" style="font-size: 0.65rem; padding: 2px 6px; width: auto; display: inline-flex;">Gán phòng</button>
                     </td>
                     <td data-label="Số tiền đã đóng" style="color: var(--success); font-weight: bold;">+${parseFloat(p.amount).toLocaleString()} đ</td>
-                    <td data-label="Tháng thanh toán" style="font-family: monospace; font-weight: 600;">Tháng ${p.billingMonth.substring(5)}/${p.billingMonth.substring(0,4)}</td>
+                    <td data-label="Tháng thanh toán" style="font-family: monospace; font-weight: 600;">Tháng ${p.billingMonth.substring(5)}/${p.billingMonth.substring(0, 4)}</td>
                     <td data-label="Ngày giờ nhận tiền">${formattedDate}</td>
                     <td data-label="Nội dung"><span style="text-align:left!important; font-size: 0.7rem; letter-spacing: 0.05em;">${p.content || '-'}</span></td>
                 </tr>
@@ -989,7 +989,7 @@ function initPaymentRoomsPage() {
         const year = now.getFullYear();
         const month = String(now.getMonth() + 1).padStart(2, '0');
         monthInput.value = `${year}-${month}`;
-        
+
         fetchPaymentRoomsStatus();
     }
 }
@@ -1025,9 +1025,9 @@ async function fetchPaymentRoomsStatus() {
             const amountText = parseFloat(item.totalPaid).toLocaleString() + " đ";
             const priceText = parseFloat(item.price).toLocaleString() + " đ";
             const remaining = item.price - item.totalPaid;
-            const cashButtonHTML = remaining > 0 
+            const cashButtonHTML = remaining > 0
                 ? `<button onclick="event.stopPropagation(); payWithCash('${item.roomNumber}', ${remaining})" class="btn" style="font-size: 0.75rem; padding: 4px 8px; width: auto; color: white; background-color: var(--success); line-height: 1;">Cash</button>`
-                :  `<button onclick="event.stopPropagation(); cancelPayments('${item.roomNumber}')" class="btn btn-danger" style="font-size: 0.75rem; padding: 4px 8px; width: auto; line-height: 1;">Hủy</button>`;
+                : `<button onclick="event.stopPropagation(); cancelPayments('${item.roomNumber}')" class="btn btn-danger" style="font-size: 0.75rem; padding: 4px 8px; width: auto; line-height: 1;">Hủy</button>`;
             const rowHTML = `
                 <tr class="clickable-row" onclick="openRoomBillModal('${item.roomNumber}')">
                     <td style="font-weight: bold; font-family: monospace;">Phòng ${item.roomNumber}</td>
@@ -1043,7 +1043,7 @@ async function fetchPaymentRoomsStatus() {
 
             if (isPaid) {
                 paidBody.innerHTML += rowHTML;
-                if(isPartialPaid) partialPaidNum++;
+                if (isPartialPaid) partialPaidNum++;
                 else paidNum++;
             } else {
                 unpaidBody.innerHTML += rowHTML;
@@ -1225,12 +1225,12 @@ async function openAssignRoomModal(paymentId, currentRoom) {
         clearFormError('form-assign-room');
         modal.style.display = 'flex';
     }
-    
+
     document.getElementById('assignPaymentId').value = paymentId;
-    
+
     const select = document.getElementById('assignRoomNumber');
     if (!select) return;
-    
+
     select.innerHTML = '<option value="">-- Đang tải danh sách phòng --</option>';
 
     try {
@@ -1238,7 +1238,7 @@ async function openAssignRoomModal(paymentId, currentRoom) {
         const res = await fetch(`${API_BASE}/rooms`);
         if (!res.ok) throw new Error('Không thể tải danh sách phòng để gán');
         const rooms = await res.json();
-        
+
         select.innerHTML = '<option value="">-- Chọn số phòng gán --</option>';
         rooms.forEach(r => {
             const isSelected = r.roomNumber === currentRoom ? 'selected' : '';
@@ -1302,12 +1302,12 @@ function filterTable(tbodyId) {
 
     for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        
+
         // Bỏ qua không ẩn các dòng thông báo rỗng (như "Chưa có phòng nào...")
         if (row.cells.length === 1 && row.cells[0].getAttribute('colspan')) {
             continue;
         }
-        
+
         let matchFound = false;
         // Duyệt qua tất cả các ô trong hàng để tìm kiếm tương thích với từ khóa
         for (let j = 0; j < row.cells.length; j++) {
@@ -1317,7 +1317,7 @@ function filterTable(tbodyId) {
                 break;
             }
         }
-        
+
         row.style.display = matchFound ? '' : 'none';
     }
 }
@@ -1327,19 +1327,19 @@ function filterPaymentRooms() {
     const input = document.getElementById('search-input');
     if (!input) return;
     const filter = input.value.toLowerCase().trim();
-    
+
     const bodies = ['table-unpaid-body', 'table-paid-body'];
     bodies.forEach(tbodyId => {
         const tbody = document.getElementById(tbodyId);
         if (!tbody) return;
         const rows = tbody.getElementsByTagName('tr');
-        
+
         for (let i = 0; i < rows.length; i++) {
             const row = rows[i];
             if (row.cells.length === 1 && row.cells[0].getAttribute('colspan')) {
                 continue;
             }
-            
+
             let matchFound = false;
             for (let j = 0; j < row.cells.length; j++) {
                 const cellText = row.cells[j].innerText.toLowerCase();
@@ -1486,10 +1486,10 @@ async function fetchUtilityBills() {
                     <td data-label="Ảnh đồng hồ">
                         <div style="display: flex; gap: 4px; align-items: center; justify-content: center;">
                             ${meterData
-                                ? `<a href="${meterData.imageUrl}" target="_blank" title="Xem ảnh gốc">
+                    ? `<a href="${meterData.imageUrl}" target="_blank" title="Xem ảnh gốc">
                                        <img src="${meterData.imageUrl}" alt="ĐH ${r.roomNumber}" style="width: 34px; height: 34px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border-color);">
                                    </a>`
-                                : ''}
+                    : ''}
                             <button onclick="openMeterModal('${r.roomNumber}', ${r.price}, ${meterData ? `'${meterData.imageUrl}'` : 'null'}, ${meterData ? meterData.meterValue : 'null'})"
                                     class="btn btn-secondary"
                                     style="font-size: 0.72rem; padding: 4px 6px;">
@@ -1633,7 +1633,7 @@ function useExistingBillElecInBulk(roomNumber) {
 // Gửi yêu cầu lưu dữ liệu của dòng xuống Backend
 async function saveInlineBill(roomNumber, roomPrice) {
     const month = document.getElementById('bill-month-select').value;
-    
+
     const payload = {
         roomNumber: roomNumber,
         billingMonth: month,
@@ -1665,7 +1665,7 @@ async function saveInlineBill(roomNumber, roomPrice) {
         }
 
         log(`Đã lưu thành công hóa đơn phòng ${roomNumber} kỳ ${month}.`);
-        
+
         // Tải lại bảng để cập nhật trạng thái màu dòng và ID hóa đơn mới
         fetchUtilityBills();
     } catch (err) {
@@ -1748,7 +1748,7 @@ async function downloadAllInvoices() {
                 <div class="invoice-pdf-page">
                     <div class="header-right">
                         Điện thoại liên hệ<br>
-                        0366 545 655 (A.Hà)
+                        0852.306.726 (chú Văn)
                         <div class="underline"></div>
                     </div>
 
@@ -1930,7 +1930,7 @@ async function exportAsExcel() {
 
         // 2. Nội dung CSV (chuỗi thuần túy không chứa ký tự \uFEFF ở đầu)
         let csvContent = "";
-        
+
         const headers = [
             "Số phòng",
             "Chỉ số điện cũ",
@@ -1945,7 +1945,7 @@ async function exportAsExcel() {
             "Tiền phòng cơ bản (đ)",
             "Tổng hóa đơn (đ)"
         ];
-        
+
         csvContent += headers.join(",") + "\n";
 
         bills.forEach(b => {
@@ -1975,18 +1975,18 @@ async function exportAsExcel() {
         // Việc này đảm bảo trình duyệt tải về tệp tin có Byte dấu hiệu UTF-8 ở đầu tệp tin một cách chính xác nhất
         const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
         const blob = new Blob([bom, csvContent], { type: 'text/csv;charset=utf-8;' });
-        
+
         const link = document.createElement("a");
         const url = URL.createObjectURL(blob);
-        
+
         link.setAttribute("href", url);
         link.setAttribute("download", `Bao_Cao_Dien_Nuoc_Ky_${month}.csv`);
         link.style.visibility = 'hidden';
-        
+
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        
+
         log(`Đã xuất báo cáo Excel kỳ ${month} (Đã xử lý hiển thị phông chữ tiếng Việt có dấu).`);
 
     } catch (err) {
@@ -2021,7 +2021,7 @@ async function handleExcelImport(event) {
     }
 
     const reader = new FileReader();
-    reader.onload = async function(e) {
+    reader.onload = async function (e) {
         const text = e.target.result;
         const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
 
@@ -2047,7 +2047,7 @@ async function handleExcelImport(event) {
 
         for (let i = startIndex; i < lines.length; i++) {
             const line = lines[i];
-            
+
             // Nhận diện vạch chia cột động (CSV dấu phẩy hoặc dấu chấm phẩy của Excel vùng Châu Âu)
             const delimiter = line.includes(';') ? ';' : ',';
             const cols = line.split(delimiter).map(col => col.trim().replace(/^["']|["']$/g, ''));
@@ -2110,7 +2110,7 @@ async function handleExcelImport(event) {
 
         alert(`Kết quả nhập dữ liệu Excel kỳ ${month}:\n- Thành công: ${successCount} phòng\n- Thất bại/Bỏ qua: ${errorCount} phòng`);
         log(`Hoàn tất nạp dữ liệu từ Excel kỳ ${month}: Thành công ${successCount}, Thất bại/Bỏ qua ${errorCount}.`);
-        
+
         // Làm sạch bộ chọn file và tải lại bảng dữ liệu trên màn hình
         event.target.value = '';
         fetchUtilityBills();

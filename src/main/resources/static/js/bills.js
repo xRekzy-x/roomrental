@@ -44,10 +44,14 @@ function applyAiValueToRow(roomNumber, aiValue, roomPrice) {
     recalculateInlineRow(roomNumber, roomPrice);
 }
 
-// Lưu map meterValue theo phòng để cập nhật realtime khi user gõ trên bảng
+// Lưu map meterValue và roomPrice theo phòng để cập nhật realtime khi user gõ / load tháng trước
 let currentBoardMeterMap = {};
+let currentBoardRoomPriceMap = {};
 function renderUtilityBoard(boardData, fromCache) {
     const { rooms = [], bills = [], prevBills = [], meters = [] } = boardData || {};
+
+    currentBoardRoomPriceMap = {};
+    rooms.forEach(r => { currentBoardRoomPriceMap[r.roomNumber] = r.price; });
 
     const billMap = {};
     bills.forEach(b => { billMap[b.roomNumber] = b; });
@@ -350,6 +354,167 @@ function closeBillModal() {
     const modal = document.getElementById('bill-modal');
     if (modal) modal.style.display = 'none';
 }
+
+// Nạp số điện mới tháng trước -> số điện cũ tháng này (kèm đơn giá & phí định kỳ tháng trước)
+async function loadPreviousMonthFees() {
+    const monthSelect = document.getElementById('bill-month-select');
+    const currentMonth = monthSelect ? monthSelect.value : '';
+    if (!currentMonth) {
+        alert('Vui lòng chọn kỳ thanh toán trước.');
+        return;
+    }
+
+    const prevMonth = getPreviousMonth(currentMonth);
+    log(`Đang tải dữ liệu từ kỳ ${prevMonth}...`);
+
+    try {
+        const res = await fetch(`${API_BASE}/utility-bills?month=${encodeURIComponent(prevMonth)}`);
+        if (!res.ok) throw new Error(`Không thể tải dữ liệu hóa đơn kỳ ${prevMonth}.`);
+        const prevBills = await res.json();
+
+        if (!Array.isArray(prevBills) || prevBills.length === 0) {
+            alert(`Không tìm thấy hóa đơn nào của kỳ trước (${prevMonth}).`);
+            return;
+        }
+
+        let updatedCount = 0;
+        for (const pb of prevBills) {
+            const rNum = pb.roomNumber;
+            const oldInput = document.getElementById(`old-${rNum}`);
+            if (!oldInput) continue;
+
+            if (pb.newElectricity !== null && pb.newElectricity !== undefined) {
+                oldInput.value = pb.newElectricity;
+            }
+
+            const elecFeeInput = document.getElementById(`elecFee-${rNum}`);
+            if (elecFeeInput && pb.electricityFee !== null && pb.electricityFee !== undefined) {
+                elecFeeInput.value = pb.electricityFee;
+            }
+            const waterFeeInput = document.getElementById(`waterFee-${rNum}`);
+            if (waterFeeInput && pb.waterFee !== null && pb.waterFee !== undefined) {
+                waterFeeInput.value = pb.waterFee;
+            }
+            const internetInput = document.getElementById(`internet-${rNum}`);
+            if (internetInput && pb.internetFee !== null && pb.internetFee !== undefined) {
+                internetInput.value = pb.internetFee;
+            }
+            const washInput = document.getElementById(`wash-${rNum}`);
+            if (washInput && pb.washingMachineFee !== null && pb.washingMachineFee !== undefined) {
+                washInput.value = pb.washingMachineFee;
+            }
+            const otherInput = document.getElementById(`other-${rNum}`);
+            if (otherInput && pb.otherFee !== null && pb.otherFee !== undefined) {
+                otherInput.value = pb.otherFee;
+            }
+
+            const roomPrice = currentBoardRoomPriceMap[rNum] ?? pb.roomPrice ?? 0;
+            recalculateInlineRow(rNum, roomPrice);
+            updatedCount++;
+        }
+
+        log(`Đã nạp số điện mới kỳ ${prevMonth} vào số điện cũ kỳ ${currentMonth} (kèm phí định kỳ) cho ${updatedCount} phòng.`);
+        alert(`Đã nạp số điện cũ & phí từ kỳ ${prevMonth} cho ${updatedCount} phòng! Hãy kiểm tra và bấm Lưu / Lập tất cả.`);
+    } catch (err) {
+        alert('Lỗi tải dữ liệu tháng trước: ' + err.message);
+        log(err.message, true);
+    }
+}
+
+// Lưu / Lập hóa đơn đồng loạt cho tất cả các phòng đang hiển thị trên bảng
+async function saveAllInlineBills() {
+    const monthSelect = document.getElementById('bill-month-select');
+    const month = monthSelect ? monthSelect.value : '';
+    if (!month) {
+        alert('Vui lòng chọn kỳ thanh toán trước.');
+        return;
+    }
+
+    const roomNumbers = Object.keys(currentBoardRoomPriceMap).filter(rNum => document.getElementById(`old-${rNum}`));
+    if (roomNumbers.length === 0) {
+        alert('Chưa có danh sách phòng trên bảng để lập hóa đơn.');
+        return;
+    }
+
+    if (!confirm(`Xác nhận lập / lưu hóa đơn cho tất cả ${roomNumbers.length} phòng trong kỳ ${month}?`)) {
+        return;
+    }
+
+    const btn = document.getElementById('btn-save-all-bills');
+    const originalText = btn ? btn.textContent : 'Lập tất cả';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = `Đang lưu 0/${roomNumbers.length}...`;
+    }
+
+    let successCount = 0;
+    let doneCount = 0;
+    const failedRooms = [];
+
+    const saveOne = async (rNum) => {
+        const oldElec = parseInt(document.getElementById(`old-${rNum}`).value, 10) || 0;
+        const newElec = parseInt(document.getElementById(`new-${rNum}`).value, 10) || 0;
+        const payload = {
+            roomNumber: rNum,
+            billingMonth: month,
+            oldElectricity: oldElec,
+            newElectricity: newElec,
+            electricityFee: parseFloat(document.getElementById(`elecFee-${rNum}`).value) || 0,
+            waterFee: parseFloat(document.getElementById(`waterFee-${rNum}`).value) || 0,
+            internetFee: parseFloat(document.getElementById(`internet-${rNum}`).value) || 0,
+            washingMachineFee: parseFloat(document.getElementById(`wash-${rNum}`).value) || 0,
+            otherFee: parseFloat(document.getElementById(`other-${rNum}`).value) || 0,
+            roomPrice: currentBoardRoomPriceMap[rNum]
+        };
+
+        if (payload.newElectricity < payload.oldElectricity) {
+            failedRooms.push(`${rNum} (điện mới < điện cũ)`);
+            return;
+        }
+
+        try {
+            const res = await fetch(`${API_BASE}/utility-bills`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                const errText = await res.text().catch(() => res.statusText);
+                failedRooms.push(`${rNum} (${errText})`);
+            } else {
+                successCount++;
+            }
+        } catch (err) {
+            failedRooms.push(`${rNum} (${err.message})`);
+        } finally {
+            doneCount++;
+            if (btn) btn.textContent = `Đang lưu ${doneCount}/${roomNumbers.length}...`;
+        }
+    };
+
+    // Chạy theo batch 4 phòng song song để nhanh và ổn định
+    const BATCH_SIZE = 4;
+    for (let i = 0; i < roomNumbers.length; i += BATCH_SIZE) {
+        const batch = roomNumbers.slice(i, i + BATCH_SIZE);
+        await Promise.all(batch.map(saveOne));
+    }
+
+    if (btn) {
+        btn.disabled = false;
+        btn.textContent = originalText;
+    }
+
+    invalidateSwrCache([`utilityBoard_${month}`, `paymentRoomStatus_${month}`]);
+    await fetchUtilityBills();
+
+    if (failedRooms.length === 0) {
+        log(`Đã lập / lưu thành công hóa đơn cho tất cả ${successCount}/${roomNumbers.length} phòng kỳ ${month}.`);
+        alert(`✅ Đã lập / lưu thành công hóa đơn cho tất cả ${successCount} phòng kỳ ${month}!`);
+    } else {
+        log(`Đã lưu ${successCount}/${roomNumbers.length} phòng. Lỗi: ${failedRooms.join(', ')}`, true);
+        alert(`⚠️ Đã lưu ${successCount}/${roomNumbers.length} phòng.\nCác phòng chưa lưu được:\n- ${failedRooms.join('\n- ')}`);
+    }
+}
 async function downloadAllInvoices() {
     const monthSelect = document.getElementById('bill-month-select');
     const month = monthSelect ? monthSelect.value : '';
@@ -403,12 +568,15 @@ async function downloadAllInvoices() {
             const newElec = bill.newElectricity !== null ? bill.newElectricity : 0;
             const elecUsage = Math.max(0, newElec - oldElec);
             const elecCost = elecUsage * (bill.electricityFee || 3500);
+            const totalAmountRounded = Math.max(0, Math.round(Number(bill.totalAmount) || 0));
+            const transferContent = `GODAU ${roomNumber} ${monthVal}${year}`;
+            const qrUrl = `https://qr.sepay.vn/img?acc=SEP194GODAU&bank=OCB&amount=${totalAmountRounded}&des=${encodeURIComponent(transferContent)}&template=compact`;
 
             pagesHtml += `
                 <div class="invoice-pdf-page">
                     <div class="header-right">
                         Điện thoại liên hệ<br>
-                        0366 545 655 (A.Hà)
+                        0852.306.726 (chú Văn)
                         <div class="underline"></div>
                     </div>
 
@@ -486,9 +654,17 @@ async function downloadAllInvoices() {
                         </tbody>
                     </table>
 
-                    <div class="footer-warning">*Lưu ý: Thanh toán qua tài khoản ghi rõ SỐ PHÒNG và ĐỊA CHỈ NHÀ.</div>
-                    <div class="footer-bank-title">*THANH TOÁN QUA TÀI KHOẢN:</div>
-                    <div class="footer-bank-details">● STK: 1038375144 - NH VIETCOMBANK - TRAN DINH HUNG</div>
+                    <div class="footer-warning">*Lưu ý: Quét mã QR bên dưới để thanh toán đúng số tiền và giữ nguyên nội dung chuyển khoản.</div>
+                    <div class="footer-bank-title">*THANH TOÁN QUA TÀI KHOẢN (QUÉT MÃ QR):</div>
+                    <div class="footer-qr-box">
+                        <img class="qr-img" src="${qrUrl}" alt="QR thanh toán phòng ${roomNumber}" />
+                        <div class="footer-qr-info">
+                            <div>● Ngân hàng: <b>OCB (Ngân hàng Phương Đông)</b></div>
+                            <div>● Số tài khoản (VA): <b>SEP194GODAU</b></div>
+                            <div>● Số tiền: <b style="color: #ff0000;">${totalAmountRounded.toLocaleString()} đ</b></div>
+                            <div>● Nội dung CK: <b style="color: #ff0000;">${transferContent}</b></div>
+                        </div>
+                    </div>
                 </div>
             `;
         });
@@ -541,9 +717,11 @@ async function downloadAllInvoices() {
                     .row-total { font-weight: bold; color: #ff0000; font-size: 15px; }
                     .price-cell { text-align: right; padding-right: 12px; font-weight: bold; }
                     .total-cell { text-align: right; padding-right: 12px; font-weight: bold; color: #ff0000; font-size: 15px; }
-                    .footer-warning { font-size: 14px; font-weight: bold; color: #ff0000; margin-bottom: 12px; }
-                    .footer-bank-title { font-size: 14px; font-weight: bold; color: #0020ff; margin-bottom: 6px; }
-                    .footer-bank-details { font-size: 14px; font-weight: bold; color: #0020ff; margin-left: 18px; }
+                    .footer-warning { font-size: 14px; font-weight: bold; color: #ff0000; margin-bottom: 10px; }
+                    .footer-bank-title { font-size: 14px; font-weight: bold; color: #0020ff; margin-bottom: 8px; }
+                    .footer-qr-box { display: flex; align-items: center; gap: 18px; margin-left: 12px; }
+                    .qr-img { width: 150px; height: 150px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff; }
+                    .footer-qr-info { font-size: 14px; font-weight: bold; color: #0020ff; line-height: 1.7; }
                 </style>
             </head>
             <body>
@@ -554,8 +732,14 @@ async function downloadAllInvoices() {
         printWindow.document.close();
 
         printWindow.onload = () => {
-            printWindow.focus();
-            printWindow.print();
+            const imgs = Array.from(printWindow.document.images || []);
+            Promise.all(imgs.map(img => img.complete
+                ? Promise.resolve()
+                : new Promise(resolve => { img.onload = resolve; img.onerror = resolve; })
+            )).then(() => {
+                printWindow.focus();
+                printWindow.print();
+            });
         };
 
         log(`Đã mở cửa sổ in hóa đơn kỳ ${month}. Trong hộp thoại in, chọn máy in là "Save as PDF" / "Lưu dưới dạng PDF" để tải về máy.`);

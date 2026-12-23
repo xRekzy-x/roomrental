@@ -115,12 +115,15 @@ public class SepayWebhookController {
                 return ResponseEntity.ok("Giao dịch đã tồn tại");
             }
 
-            String roomNumber = scanValidRoomNumber(request.getContent());
+            ParsedPaymentContent parsed = parsePaymentContent(request.getContent());
+            String roomNumber = parsed != null ? parsed.roomNumber : null;
 
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
             LocalDateTime paymentDateTime = LocalDateTime.parse(request.getTransactionDate(), formatter);
 
-            String billingMonth = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
+            String billingMonth = (parsed != null && parsed.billingMonth != null)
+                    ? parsed.billingMonth
+                    : LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
 
             Payment newPayment = Payment.builder()
                     .roomNumber(roomNumber)
@@ -136,10 +139,10 @@ public class SepayWebhookController {
 
             if (roomNumber != null) {
                 System.out.println("✅ Tự động xác nhận thanh toán thành công " + request.getTransferAmount()
-                        + "đ cho phòng: " + roomNumber);
+                        + "đ cho phòng: " + roomNumber + " (kỳ " + billingMonth + ")");
             } else {
                 System.out.println(
-                        "❌ Không tìm thấy bất kỳ số phòng 3 chữ số nào hợp lệ trong dữ liệu giao dịch: subAccount="
+                        "❌ Nội dung chuyển khoản không đúng cú pháp 'GODAU <phòng> <MMYYYY>' hoặc phòng không tồn tại: subAccount="
                                 + request.getSubAccount() + ", content=" + request.getContent());
             }
             return ResponseEntity.ok("Xử lý thành công");
@@ -150,24 +153,39 @@ public class SepayWebhookController {
         }
     }
 
-    private String scanValidRoomNumber(String text) {
+    private static class ParsedPaymentContent {
+        final String roomNumber;
+        final String billingMonth;
+
+        ParsedPaymentContent(String roomNumber, String billingMonth) {
+            this.roomNumber = roomNumber;
+            this.billingMonth = billingMonth;
+        }
+    }
+
+    // Khớp đúng cú pháp nội dung chuyển khoản từ QR: "GODAU <tên phòng> <MMYYYY>" (VD: GODAU 101 122026)
+    private static final Pattern PAYMENT_CONTENT_PATTERN = Pattern.compile(
+            "(?i)\\bGODAU\\s+([A-Za-z0-9]+)\\s+(0[1-9]|1[0-2])(20\\d{2})\\b"
+    );
+
+    private ParsedPaymentContent parsePaymentContent(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
 
-        Pattern pattern = Pattern.compile("(?<!\\d)\\d{3}(?!\\d)");
-        Matcher matcher = pattern.matcher(text);
-
+        Matcher matcher = PAYMENT_CONTENT_PATTERN.matcher(text);
         while (matcher.find()) {
-            System.out.println("MATCH = " + matcher.group());
-            String candidate = matcher.group();
+            String candidateRoom = matcher.group(1).trim();
+            int monthInt = Integer.parseInt(matcher.group(2));
+            String yearStr = matcher.group(3);
+            String billingMonth = String.format("%s-%02d", yearStr, monthInt);
 
-            if (roomRepo.existsById(candidate)) {
-                System.out.println("🔍 Phát hiện số phòng hợp lệ từ chuỗi: " + candidate);
-                return candidate;
+            if (roomRepo.existsById(candidateRoom)){
+                System.out.println("🔍 Khớp đúng nội dung chuyển khoản: phòng=" + candidateRoom + ", kỳ=" + billingMonth);
+                return new ParsedPaymentContent(candidateRoom, billingMonth);
             } else {
-                System.out.println("🔍 Phát hiện cụm 3 số '" + candidate
-                        + "' nhưng số phòng này không tồn tại trong DB, tiếp tục tìm...");
+                System.out.println("🔍 Phát hiện cú pháp GODAU với phòng '" + candidateRoom
+                        + "' nhưng phòng không tồn tại trong DB.");
             }
         }
 
