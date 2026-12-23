@@ -47,10 +47,10 @@ public class RoomController {
     @CacheEvict(value = {"rooms", "utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> createRoom(@RequestBody Room newRoom) {
         if (newRoom.getRoomNumber() == null || newRoom.getRoomNumber().isBlank()) {
-            return ResponseEntity.badRequest().body("Sá»‘ phÃ²ng khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng.");
+            return ResponseEntity.badRequest().body("Số phòng không được để trống.");
         }
         if (roomRepo.existsById(newRoom.getRoomNumber())) {
-            return ResponseEntity.badRequest().body("PhÃ²ng Ä‘Ã£ tá»“n táº¡i!");
+            return ResponseEntity.badRequest().body("Phòng đã tồn tại!");
         }
         if (newRoom.getCurrentRenters() == null) newRoom.setCurrentRenters(0);
         if (newRoom.getCurrentVehicles() == null) newRoom.setCurrentVehicles(0);

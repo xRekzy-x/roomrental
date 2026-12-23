@@ -54,12 +54,12 @@ public class RenterController {
             }
 
             if (targetRoomNumber == null || targetRoomNumber.isBlank()) {
-                return ResponseEntity.badRequest().body("Vui lÃ²ng cung cáº¥p sá»‘ phÃ²ng cá»§a khÃ¡ch thuÃª.");
+                return ResponseEntity.badRequest().body("Vui lòng cung cấp số phòng của khách thuê.");
             }
 
             Room existingRoom = roomRepo.findById(targetRoomNumber).orElse(null);
             if (existingRoom == null) {
-                return ResponseEntity.badRequest().body("PhÃ²ng trá» mang sá»‘ " + targetRoomNumber + " khÃ´ng tá»“n táº¡i!");
+                return ResponseEntity.badRequest().body("Phòng trọ mang số " + targetRoomNumber + " không tồn tại!");
             }
 
             String generatedId = roomSequenceService.allocateRenterIdAndIncrement(targetRoomNumber);
@@ -83,7 +83,7 @@ public class RenterController {
             return ResponseEntity.ok(savedRenter);
         } catch (Exception e) {
             e.printStackTrace();
-            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
         }
     }
 
@@ -97,7 +97,7 @@ public class RenterController {
             renterRepo.delete(r);
             renterRepo.flush();
 
-            // Thay tháº¿ trigger after_renter_delete
+            // Thay thế trigger after_renter_delete
             roomSequenceService.releaseRenterIdAndDecrement(id, roomNumber);
 
             if (roomNumber != null) {
@@ -119,14 +119,14 @@ public class RenterController {
             @RequestBody Renter updated) {
         try {
             Renter r = renterRepo.findById(id)
-                    .orElseThrow(() -> new RuntimeException("KhÃ´ng tÃ¬m tháº¥y khÃ¡ch thuÃª."));
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy khách thuê."));
 
             String oldRoomNumber = (r.getRoom() != null) ? r.getRoom().getRoomNumber() : null;
             String newRoomNumber = (updated.getRoomNumber() != null && !updated.getRoomNumber().isBlank())
                     ? updated.getRoomNumber().trim()
                     : oldRoomNumber;
 
-            // TrÆ°á»ng há»£p 1: KhÃ´ng Ä‘á»•i phÃ²ng -> giá»¯ nguyÃªn ID cÅ©
+            // Trường hợp 1: Không đổi phòng -> giữ nguyên ID cũ
             if (Objects.equals(oldRoomNumber, newRoomNumber)) {
                 r.setFullName(updated.getFullName());
                 r.setPhone(updated.getPhone());
@@ -136,9 +136,9 @@ public class RenterController {
                 return ResponseEntity.ok(renterRepo.saveAndFlush(r));
             }
 
-            // TrÆ°á»ng há»£p 2: Äá»•i phÃ²ng -> thay tháº¿ trigger after_renter_update (Ä‘á»•i sang ID má»›i)
+            // Trường hợp 2: Đổi phòng -> thay thế trigger after_renter_update (đổi sang ID mới)
             Room targetRoom = roomRepo.findById(newRoomNumber)
-                    .orElseThrow(() -> new RuntimeException("KhÃ´ng tÃ¬m tháº¥y phÃ²ng " + newRoomNumber));
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng " + newRoomNumber));
 
             String newId = roomSequenceService.moveRenterRoom(id, oldRoomNumber, newRoomNumber);
 
@@ -168,7 +168,7 @@ public class RenterController {
 
             return ResponseEntity.ok(savedMoved);
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
         }
     }
 }

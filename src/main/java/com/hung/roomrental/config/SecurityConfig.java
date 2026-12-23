@@ -13,9 +13,9 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-/*Cho phÃ©p Ä‘i qua khÃ´ng cáº§n login: Trang login.html, CSS/JS, Webhook SePay (/api/payments/sepay-webhook), Ping (/api/ping), vÃ  API Ä‘á»“ng bá»™ (/api/sync/** â€” hoáº·c báº¡n cÃ³ thá»ƒ thÃªm header API key riÃªng cho sync).
+/*Cho phép đi qua không cần login: Trang login.html, CSS/JS, Webhook SePay (/api/payments/sepay-webhook), Ping (/api/ping), và API đồng bộ (/api/sync/** — hoặc bạn có thể thêm header API key riêng cho sync).
 
-YÃªu cáº§u quyá»n ADMIN: ToÃ n bá»™ cÃ¡c trang quáº£n trá»‹ (index.html, utility-bills.html, payments.html,...) vÃ  cÃ¡c API /api/** cÃ²n láº¡i. */
+Yêu cầu quyền ADMIN: Toàn bộ các trang quản trị (index.html, utility-bills.html, payments.html,...) và các API /api/** còn lại. */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
@@ -29,12 +29,12 @@ public class SecurityConfig {
     public UserDetailsService userDetailsService(AccountRepository accountRepo) {
         return username -> {
             Account acc = accountRepo.findByUsername(username)
-                    .orElseThrow(() -> new UsernameNotFoundException("KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n: " + username));
+                    .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy tài khoản: " + username));
 
             return User.builder()
                     .username(acc.getUsername())
                     .password(acc.getPassword())
-                    .roles(acc.getRole().name()) // ADMIN hoáº·c RENTER
+                    .roles(acc.getRole().name()) // ADMIN hoặc RENTER
                     .build();
         };
     }
@@ -42,13 +42,13 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-            // Táº¯t CSRF Ä‘á»ƒ cÃ¡c lá»‡nh fetch POST/PUT/DELETE tá»« app.js vÃ  SePay webhook hoáº¡t Ä‘á»™ng bÃ¬nh thÆ°á»ng
+            // Tắt CSRF để các lệnh fetch POST/PUT/DELETE từ app.js và SePay webhook hoạt động bình thường
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
-                // TÃ i nguyÃªn public & Webhook bÃªn thá»© 3
+                // Tài nguyên public & Webhook bên thứ 3
                 .requestMatchers("/login.html", "/css/**", "/js/**").permitAll()
                 .requestMatchers("/api/ping", "/api/payments/sepay-webhook", "/api/sync/**").permitAll()
-                // CÃ¡c trang quáº£n lÃ½ vÃ  API chá»‰ dÃ nh cho ADMIN
+                // Các trang quản lý và API chỉ dành cho ADMIN
                 .anyRequest().hasRole("ADMIN")
             )
             .formLogin(form -> form
@@ -65,10 +65,10 @@ public class SecurityConfig {
                 .deleteCookies("JSESSIONID")
                 .permitAll()
             )
-            // Náº¿u gá»i API khi háº¿t phiÃªn Ä‘Äƒng nháº­p thÃ¬ tráº£ vá» 401 thay vÃ¬ redirect HTML
+            // Nếu gọi API khi hết phiên đăng nhập thì trả về 401 thay vì redirect HTML
             .exceptionHandling(ex -> ex
                 .defaultAuthenticationEntryPointFor(
-                    (req, res, authEx) -> res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "ChÆ°a Ä‘Äƒng nháº­p hoáº·c háº¿t phiÃªn"),
+                    (req, res, authEx) -> res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Chưa đăng nhập hoặc hết phiên"),
                     req -> req.getRequestURI().startsWith("/api/")
                 )
             );

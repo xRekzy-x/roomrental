@@ -17,14 +17,14 @@ import java.util.List;
 @AllArgsConstructor
 public class SyncPushRequest {
 
-    // Danh sÃ¡ch cÃ¡c báº£n ghi Ä‘Æ°á»£c thÃªm má»›i (CREATED) hoáº·c chá»‰nh sá»­a (UPDATED) dÆ°á»›i local
+    // Danh sách các bản ghi được thêm mới (CREATED) hoặc chỉnh sửa (UPDATED) dưới local
     private List<Room> rooms = new ArrayList<>();
     private List<Renter> renters = new ArrayList<>();
     private List<Vehicle> vehicles = new ArrayList<>();
     private List<UtilityBill> utilityBills = new ArrayList<>();
     private List<Payment> payments = new ArrayList<>();
 
-    // Danh sÃ¡ch ID cá»§a cÃ¡c báº£n ghi Ä‘Ã£ bá»‹ Ä‘Ã¡nh dáº¥u xÃ³a (DELETED) dÆ°á»›i local
+    // Danh sách ID của các bản ghi đã bị đánh dấu xóa (DELETED) dưới local
     private DeletedRecords deleted = new DeletedRecords();
 
     @Data

@@ -64,18 +64,18 @@ public class SepayWebhookController {
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody SepayWebhookRequest request) {
 
-        System.out.println(">>> Nháº­n Webhook SePay cho ID giao dá»‹ch: " + request.getId());
-        System.out.println(">>> Ná»™i dung Webhook: " + request.getContent());
+        System.out.println(">>> Nhận Webhook SePay cho ID giao dịch: " + request.getId());
+        System.out.println(">>> Nội dung Webhook: " + request.getContent());
         if (authHeader == null || !authHeader.contains(API_KEY)) {
-            System.out.println("âŒ Cáº£nh bÃ¡o: YÃªu cáº§u Webhook khÃ´ng chá»©a API Key há»£p lá»‡.");
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("API Key khÃ´ng há»£p lá»‡");
+            System.out.println("❌ Cảnh báo: Yêu cầu Webhook không chứa API Key hợp lệ.");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("API Key không hợp lệ");
         }
 
         try {
             String sepayTxId = String.valueOf(request.getId());
             if (paymentRepo.findByTransactionId(sepayTxId).isPresent()) {
-                System.out.println("âš ï¸ Giao dá»‹ch " + sepayTxId + " Ä‘Ã£ Ä‘Æ°á»£c ghi nháº­n trÆ°á»›c Ä‘Ã³. Bá» qua.");
-                return ResponseEntity.ok("Giao dá»‹ch Ä‘Ã£ tá»“n táº¡i");
+                System.out.println("⚠️ Giao dịch " + sepayTxId + " đã được ghi nhận trước đó. Bỏ qua.");
+                return ResponseEntity.ok("Giao dịch đã tồn tại");
             }
 
             String roomNumber = scanValidRoomNumber(request.getContent());
@@ -85,7 +85,7 @@ public class SepayWebhookController {
 
             String billingMonth = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
 
-            Payment newPayment = payment.builder()
+            Payment newPayment = Payment.builder()
                     .roomNumber(roomNumber)
                     .amount(request.getTransferAmount())
                     .billingMonth(billingMonth)
@@ -97,16 +97,16 @@ public class SepayWebhookController {
             paymentRepo.save(newPayment);
 
             if (roomNumber != null) {
-                System.out.println("âœ… Tá»± Ä‘á»™ng xÃ¡c nháº­n thanh toÃ¡n thÃ nh cÃ´ng " + request.getTransferAmount() + "Ä‘ cho phÃ²ng: " + roomNumber);
+                System.out.println("✅ Tự động xác nhận thanh toán thành công " + request.getTransferAmount() + "đ cho phòng: " + roomNumber);
             } else {
-                System.out.println("âŒ KhÃ´ng tÃ¬m tháº¥y báº¥t ká»³ sá»‘ phÃ²ng 3 chá»¯ sá»‘ nÃ o há»£p lá»‡ trong dá»¯ liá»‡u giao dá»‹ch: subAccount="
+                System.out.println("❌ Không tìm thấy bất kỳ số phòng 3 chữ số nào hợp lệ trong dữ liệu giao dịch: subAccount="
                         + request.getSubAccount() + ", content=" + request.getContent());
             }
-            return ResponseEntity.ok("Xá»­ lÃ½ thÃ nh cÃ´ng");
+            return ResponseEntity.ok("Xử lý thành công");
 
         } catch (Exception e) {
-            System.err.println("âŒ Lá»—i há»‡ thá»‘ng khi xá»­ lÃ½ Webhook: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Lá»—i mÃ¡y chá»§ ná»™i bá»™");
+            System.err.println("❌ Lỗi hệ thống khi xử lý Webhook: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Lỗi máy chủ nội bộ");
         }
     }
 
@@ -123,10 +123,10 @@ public class SepayWebhookController {
             String candidate = matcher.group();
 
             if (roomRepo.existsById(candidate)) {
-                System.out.println("ðŸ” PhÃ¡t hiá»‡n sá»‘ phÃ²ng há»£p lá»‡ tá»« chuá»—i: " + candidate);
+                System.out.println("🔍 Phát hiện số phòng hợp lệ từ chuỗi: " + candidate);
                 return candidate;
             } else {
-                System.out.println("ðŸ” PhÃ¡t hiá»‡n cá»¥m 3 sá»‘ '" + candidate + "' nhÆ°ng sá»‘ phÃ²ng nÃ y khÃ´ng tá»“n táº¡i trong DB, tiáº¿p tá»¥c tÃ¬m...");
+                System.out.println("🔍 Phát hiện cụm 3 số '" + candidate + "' nhưng số phòng này không tồn tại trong DB, tiếp tục tìm...");
             }
         }
 
@@ -182,7 +182,7 @@ public class SepayWebhookController {
 
         Room r = roomRepo.findById(roomNumber).orElse(null);
         if (r == null) {
-            return ResponseEntity.badRequest().body("KhÃ´ng tÃ¬m tháº¥y phÃ²ng " + roomNumber);
+            return ResponseEntity.badRequest().body("Không tìm thấy phòng " + roomNumber);
         }
 
         List payments = paymentRepo.findByRoomNumberAndBillingMonth(roomNumber, month);
@@ -239,7 +239,7 @@ public class SepayWebhookController {
 
         if (roomNumber != null && !roomNumber.isBlank()) {
             if (!roomRepo.existsById(roomNumber)) {
-                return ResponseEntity.badRequest().body("PhÃ²ng trá» mang sá»‘ " + roomNumber + " khÃ´ng tá»“n táº¡i!");
+                return ResponseEntity.badRequest().body("Phòng trọ mang số " + roomNumber + " không tồn tại!");
             }
             p.setRoomNumber(roomNumber);
         } else {
@@ -257,35 +257,35 @@ public class SepayWebhookController {
             String amountStr = (String) payload.get("amount");
 
             if (roomNumber == null || roomNumber.isBlank()) {
-                return ResponseEntity.badRequest().body("Thiáº¿u sá»‘ phÃ²ng.");
+                return ResponseEntity.badRequest().body("Thiếu số phòng.");
             }
             if (billingMonth == null || billingMonth.isBlank()) {
-                return ResponseEntity.badRequest().body("Thiáº¿u ká»³ thanh toÃ¡n.");
+                return ResponseEntity.badRequest().body("Thiếu kỳ thanh toán.");
             }
             if (amountStr == null || amountStr.isBlank()) {
-                return ResponseEntity.badRequest().body("Thiáº¿u sá»‘ tiá»n thanh toÃ¡n.");
+                return ResponseEntity.badRequest().body("Thiếu số tiền thanh toán.");
             }
 
             BigDecimal amount = new BigDecimal(amountStr);
             String txId = "CASH-" + roomNumber + "-" + System.currentTimeMillis();
 
-            Payment newPayment = payment.builder()
+            Payment newPayment = Payment.builder()
                     .roomNumber(roomNumber)
                     .amount(amount)
                     .billingMonth(billingMonth)
                     .paymentDate(LocalDateTime.now())
                     .transactionId(txId)
-                    .content("Thanh toÃ¡n tiá»n máº·t phÃ²ng " + roomNumber)
+                    .content("Thanh toán tiền mặt phòng " + roomNumber)
                     .status("PAID")
                     .build();
 
             paymentRepo.save(newPayment);
 
-            System.out.println("âœ… Ghi nháº­n Ä‘Ã³ng tiá»n máº·t thÃ nh cÃ´ng cho phÃ²ng " + roomNumber + ", Sá»‘ tiá»n: " + amount + "Ä‘");
+            System.out.println("✅ Ghi nhận đóng tiền mặt thành công cho phòng " + roomNumber + ", Số tiền: " + amount + "đ");
             return ResponseEntity.ok(newPayment);
 
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
         }
     }
 
@@ -299,7 +299,7 @@ public class SepayWebhookController {
             List payments = paymentRepo.findByRoomNumberAndBillingMonth(roomNumber, month);
 
             if (payments.isEmpty()) {
-                return ResponseEntity.badRequest().body("KhÃ´ng tÃ¬m tháº¥y giao dá»‹ch nÃ o Ä‘á»ƒ há»§y cho phÃ²ng nÃ y.");
+                return ResponseEntity.badRequest().body("Không tìm thấy giao dịch nào để hủy cho phòng này.");
             }
 
             int deletedCount = 0;
@@ -317,11 +317,11 @@ public class SepayWebhookController {
                 }
             }
 
-            System.out.println("ðŸ”„ Há»§y thanh toÃ¡n thÃ nh cÃ´ng cho phÃ²ng " + roomNumber + ". ÄÃ£ xÃ³a " + deletedCount + " GD tiá»n máº·t, gá»¡ gÃ¡n " + unassignedCount + " GD SePay.");
-            return ResponseEntity.ok("ÄÃ£ há»§y thÃ nh cÃ´ng " + (deletedCount + unassignedCount) + " giao dá»‹ch.");
+            System.out.println("🔄 Hủy thanh toán thành công cho phòng " + roomNumber + ". Đã xóa " + deletedCount + " GD tiền mặt, gỡ gán " + unassignedCount + " GD SePay.");
+            return ResponseEntity.ok("Đã hủy thành công " + (deletedCount + unassignedCount) + " giao dịch.");
 
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§ ná»™i bá»™: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lỗi máy chủ nội bộ: " + e.getMessage());
         }
     }
 }

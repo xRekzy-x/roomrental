@@ -33,11 +33,11 @@ public class SyncController {
             if (payload == null) {
                 return ResponseEntity.badRequest().body(Map.of(
                     "status", "error",
-                    "message", "Dá»¯ liá»‡u Ä‘á»“ng bá»™ khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng"
+                    "message", "Dữ liệu đồng bộ không được để trống"
                 ));
             }
 
-            // 1. Xá»¬ LÃ XÃ“A (XÃ³a báº£ng con trÆ°á»›c, báº£ng cha sau + cáº­p nháº­t láº¡i pool & counter)
+            // 1. XỬ LÝ XÓA (Xóa bảng con trước, bảng cha sau + cập nhật lại pool & counter)
             if (payload.getDeleted() != null) {
                 SyncPushRequest.DeletedRecords del = payload.getDeleted();
                 if (del.getPaymentIds() != null && !del.getPaymentIds().isEmpty()) {
@@ -63,7 +63,7 @@ public class SyncController {
                 }
             }
 
-            // 2. Xá»¬ LÃ THÃŠM Má»šI / Cáº¬P NHáº¬T
+            // 2. XỬ LÝ THÊM MỚI / CẬP NHẬT
             if (payload.getRooms() != null && !payload.getRooms().isEmpty()) {
                 for (Room rm : payload.getRooms()) {
                     if (rm.getCurrentRenters() == null) rm.setCurrentRenters(0);
@@ -83,10 +83,10 @@ public class SyncController {
                     if (roomNumber != null && !roomNumber.isBlank()) {
                         String targetRoomNumber = roomNumber.trim();
                         Room existingRoom = roomRepo.findById(targetRoomNumber)
-                            .orElseThrow(() -> new IllegalArgumentException("PhÃ²ng " + targetRoomNumber + " khÃ´ng tá»“n táº¡i"));
+                            .orElseThrow(() -> new IllegalArgumentException("Phòng " + targetRoomNumber + " không tồn tại"));
                         r.setRoom(existingRoom);
 
-                        // Náº¿u chÆ°a cÃ³ ID hoáº·c lÃ  báº£n ghi má»›i tá»« mobile chÆ°a cÃ³ trong DB -> cáº¥p ID & tÄƒng current_renters
+                        // Nếu chưa có ID hoặc là bản ghi mới từ mobile chưa có trong DB -> cấp ID & tăng current_renters
                         if (r.getId() == null || r.getId().isBlank()) {
                             r.setId(roomSequenceService.allocateRenterIdAndIncrement(targetRoomNumber));
                         } else {
@@ -114,7 +114,7 @@ public class SyncController {
                     if (roomNumber != null && !roomNumber.isBlank()) {
                         String targetRoomNumber = roomNumber.trim();
                         Room existingRoom = roomRepo.findById(targetRoomNumber)
-                            .orElseThrow(() -> new IllegalArgumentException("PhÃ²ng " + targetRoomNumber + " khÃ´ng tá»“n táº¡i"));
+                            .orElseThrow(() -> new IllegalArgumentException("Phòng " + targetRoomNumber + " không tồn tại"));
                         v.setRoom(existingRoom);
 
                         if (v.getId() == null || v.getId().isBlank()) {
@@ -145,7 +145,7 @@ public class SyncController {
 
             return ResponseEntity.ok(Map.of(
                 "status", "success",
-                "message", "Äá»“ng bá»™ dá»¯ liá»‡u thÃ nh cÃ´ng"
+                "message", "Đồng bộ dữ liệu thành công"
             ));
         } catch (IllegalArgumentException e) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -157,7 +157,7 @@ public class SyncController {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return ResponseEntity.status(500).body(Map.of(
                 "status", "error",
-                "message", "Lá»—i Ä‘á»“ng bá»™: " + e.getMessage()
+                "message", "Lỗi đồng bộ: " + e.getMessage()
             ));
         }
     }

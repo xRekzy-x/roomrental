@@ -61,7 +61,7 @@ public class UtilityBillController {
             @PathVariable String roomNumber,
             @RequestParam("month") String currentMonth) {
         try {
-            // XÃ¡c Ä‘á»‹nh ká»³ thÃ¡ng liá»n trÆ°á»›c
+            // Xác định kỳ tháng liền trước
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
             LocalDate date = LocalDate.parse(currentMonth + "-01", formatter).minusMonths(1);
             String prevMonth = date.format(DateTimeFormatter.ofPattern("yyyy-MM"));
@@ -76,7 +76,7 @@ public class UtilityBillController {
             }
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Lá»—i Ä‘á»‹nh dáº¡ng ká»³ hÃ³a Ä‘Æ¡n: " + e.getMessage());
+            return ResponseEntity.badRequest().body("Lỗi định dạng kỳ hóa đơn: " + e.getMessage());
         }
     }
 
@@ -84,15 +84,15 @@ public class UtilityBillController {
     @CacheEvict(value = {"utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> createOrUpdateBill(@RequestBody UtilityBill newBill) {
         if (newBill.getRoomNumber() == null || newBill.getRoomNumber().isBlank()) {
-            return ResponseEntity.badRequest().body("Sá»‘ phÃ²ng khÃ´ng Ä‘Æ°á»£c bá» trá»‘ng.");
+            return ResponseEntity.badRequest().body("Số phòng không được bỏ trống.");
         }
         if (newBill.getBillingMonth() == null || newBill.getBillingMonth().isBlank()) {
-            return ResponseEntity.badRequest().body("ThÃ¡ng thanh toÃ¡n khÃ´ng Ä‘Æ°á»£c bá» trá»‘ng.");
+            return ResponseEntity.badRequest().body("Tháng thanh toán không được bỏ trống.");
         }
 
         Room r = roomRepo.findById(newBill.getRoomNumber()).orElse(null);
         if (r == null) {
-            return ResponseEntity.badRequest().body("PhÃ²ng trá» khÃ´ng tá»“n táº¡i.");
+            return ResponseEntity.badRequest().body("Phòng trọ không tồn tại.");
         }
 
         if (newBill.getRoomPrice() == null) {
@@ -130,7 +130,7 @@ public class UtilityBillController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    // ThÃªm endpoint tráº£ vá» toÃ n bá»™ dá»¯ liá»‡u cho báº£ng HÃ³a Ä‘Æ¡n chá»‰ trong 1 request:
+    // Thêm endpoint trả về toàn bộ dữ liệu cho bảng Hóa đơn chỉ trong 1 request:
     @GetMapping("/board")
     @Cacheable(value = "utilityBoard", key = "#month")
     public ResponseEntity<Map<String, Object>> getUtilityBoard(@RequestParam("month") String month) {

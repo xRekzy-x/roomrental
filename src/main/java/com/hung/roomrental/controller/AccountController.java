@@ -43,7 +43,7 @@ public class AccountController {
         String roomNumber = (String) payload.get("roomNumber");
 
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
-            return ResponseEntity.badRequest().body("TÃªn Ä‘Äƒng nháº­p vÃ  máº­t kháº©u khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng.");
+            return ResponseEntity.badRequest().body("Tên đăng nhập và mật khẩu không được để trống.");
         }
 
         Account newAccount = new Account();
@@ -54,7 +54,7 @@ public class AccountController {
         if (roomNumber != null && !roomNumber.isBlank()) {
             Room r = roomRepo.findById(roomNumber.trim()).orElse(null);
             if (r == null) {
-                return ResponseEntity.badRequest().body("PhÃ²ng " + roomNumber + " khÃ´ng tá»“n táº¡i!");
+                return ResponseEntity.badRequest().body("Phòng " + roomNumber + " không tồn tại!");
             }
             newAccount.setRoom(r);
             newAccount.setRoomNumber(r.getRoomNumber());
@@ -94,7 +94,7 @@ public class AccountController {
             if (roomNumber != null && !roomNumber.isBlank()) {
                 Room r = roomRepo.findById(roomNumber.trim()).orElse(null);
                 if (r == null) {
-                    return ResponseEntity.badRequest().body("PhÃ²ng " + roomNumber + " khÃ´ng tá»“n táº¡i!");
+                    return ResponseEntity.badRequest().body("Phòng " + roomNumber + " không tồn tại!");
                 }
                 acc.setRoom(r);
                 acc.setRoomNumber(r.getRoomNumber());

@@ -40,7 +40,7 @@ public class VehicleController {
     public ResponseEntity<?> createVehicle(@RequestBody Vehicle newVehicle) {
         try {
             if (newVehicle.getPlateNumber() == null || newVehicle.getPlateNumber().isBlank()) {
-                return ResponseEntity.badRequest().body("Vui lÃ²ng cung cáº¥p biá»ƒn sá»‘ xe há»£p lá»‡.");
+                return ResponseEntity.badRequest().body("Vui lòng cung cấp biển số xe hợp lệ.");
             }
 
             String targetRoomNumber = null;
@@ -51,12 +51,12 @@ public class VehicleController {
             }
 
             if (targetRoomNumber == null || targetRoomNumber.isBlank()) {
-                return ResponseEntity.badRequest().body("Vui lÃ²ng cung cáº¥p sá»‘ phÃ²ng sá»Ÿ há»¯u phÆ°Æ¡ng tiá»‡n.");
+                return ResponseEntity.badRequest().body("Vui lòng cung cấp số phòng sở hữu phương tiện.");
             }
 
             Room existingRoom = roomRepo.findById(targetRoomNumber).orElse(null);
             if (existingRoom == null) {
-                return ResponseEntity.badRequest().body("PhÃ²ng trá» mang sá»‘ " + targetRoomNumber + " khÃ´ng tá»“n táº¡i!");
+                return ResponseEntity.badRequest().body("Phòng trọ mang số " + targetRoomNumber + " không tồn tại!");
             }
 
             String generatedId = roomSequenceService.allocateVehicleIdAndIncrement(targetRoomNumber);
@@ -72,7 +72,7 @@ public class VehicleController {
             return ResponseEntity.ok(savedVehicle);
         } catch (Exception e) {
             e.printStackTrace();
-            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
         }
     }
 
@@ -86,7 +86,7 @@ public class VehicleController {
             vehicleRepo.delete(v);
             vehicleRepo.flush();
 
-            // Thay tháº¿ trigger after_vehicle_delete
+            // Thay thế trigger after_vehicle_delete
             roomSequenceService.releaseVehicleIdAndDecrement(id, roomNumber);
 
             return ResponseEntity.ok().build();
@@ -110,16 +110,16 @@ public class VehicleController {
                     ? updated.getRoomNumber().trim()
                     : oldRoomNumber;
 
-            // TrÆ°á»ng há»£p 1: KhÃ´ng Ä‘á»•i phÃ²ng
+            // Trường hợp 1: Không đổi phòng
             if (Objects.equals(oldRoomNumber, newRoomNumber)) {
                 v.setPlateNumber(updated.getPlateNumber());
                 v.setVehicleType(updated.getVehicleType());
                 return ResponseEntity.ok(vehicleRepo.saveAndFlush(v));
             }
 
-            // TrÆ°á»ng há»£p 2: Äá»•i phÃ²ng -> thay tháº¿ trigger after_vehicle_update
+            // Trường hợp 2: Đổi phòng -> thay thế trigger after_vehicle_update
             Room targetRoom = roomRepo.findById(newRoomNumber)
-                    .orElseThrow(() -> new RuntimeException("KhÃ´ng tÃ¬m tháº¥y phÃ²ng " + newRoomNumber));
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng " + newRoomNumber));
 
             String newId = roomSequenceService.moveVehicleRoom(id, oldRoomNumber, newRoomNumber);
 
@@ -135,7 +135,7 @@ public class VehicleController {
 
             return ResponseEntity.ok(vehicleRepo.saveAndFlush(moved));
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
         }
     }
 }
