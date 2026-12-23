@@ -14,6 +14,9 @@ import com.hung.roomrental.entity.Room;
 import com.hung.roomrental.repository.UtilityBillRepository;
 import com.hung.roomrental.repository.RoomRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,11 +43,28 @@ public class UtilityBillController {
     private ElectricMeterReadingRepository meterRepo;
 
     @GetMapping
-    public List<UtilityBill> getAllBills(@RequestParam(value = "month", required = false) String month) {
-        if (month != null && !month.isBlank()) {
-            return billRepo.findByBillingMonth(month);
+    public ResponseEntity<?> getAllBills(
+            @RequestParam(value = "month", required = false) String month,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        if (page != null) {
+            int safePage = Math.max(0, page);
+            int safeSize = Math.min(Math.max(1, size), 100);
+            Pageable pageable = PageRequest.of(
+                    safePage,
+                    safeSize,
+                    Sort.by("billingMonth").descending().and(Sort.by("roomNumber").ascending())
+            );
+            if (month != null && !month.isBlank()) {
+                return ResponseEntity.ok(billRepo.findByBillingMonth(month, pageable));
+            }
+            return ResponseEntity.ok(billRepo.findAll(pageable));
         }
-        return billRepo.findAll();
+
+        if (month != null && !month.isBlank()) {
+            return ResponseEntity.ok(billRepo.findByBillingMonth(month));
+        }
+        return ResponseEntity.ok(billRepo.findAll(Sort.by("billingMonth").descending()));
     }
 
     @GetMapping("/room/{roomNumber}/month/{month}")

@@ -14,6 +14,9 @@ import com.hung.roomrental.repository.PaymentRepository;
 import com.hung.roomrental.repository.RenterRepository;
 import com.hung.roomrental.repository.UtilityBillRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,9 +56,25 @@ public class SepayWebhookController {
     private final String API_KEY = System.getenv("SEPAY_API_KEY");
 
     @GetMapping
-    @Cacheable("payments")
-    public List getAllPayments() {
-        return paymentRepo.findAll();
+    @Cacheable(value = "payments", key = "(#month != null ? #month : 'ALL') + '-' + (#page != null ? #page : 'ALL') + '-' + #size")
+    public ResponseEntity<?> getAllPayments(
+            @RequestParam(value = "month", required = false) String month,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        if (page != null) {
+            int safePage = Math.max(0, page);
+            int safeSize = Math.min(Math.max(1, size), 100);
+            Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by("paymentDate").descending());
+            if (month != null && !month.isBlank()) {
+                return ResponseEntity.ok(paymentRepo.findByBillingMonth(month, pageable));
+            }
+            return ResponseEntity.ok(paymentRepo.findAll(pageable));
+        }
+
+        if (month != null && !month.isBlank()) {
+            return ResponseEntity.ok(paymentRepo.findByBillingMonth(month));
+        }
+        return ResponseEntity.ok(paymentRepo.findAll(Sort.by("paymentDate").descending()));
     }
 
     @PostMapping("/sepay-webhook")
