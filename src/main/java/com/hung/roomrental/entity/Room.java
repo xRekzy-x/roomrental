@@ -27,7 +27,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class room {
+public class Room {
 
     @Id
     @Column(name = "room_number", nullable = false, unique = true, length = 20)
@@ -53,13 +53,13 @@ public class room {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 20)
-    private roomStatus status;
+    private RoomStatus status;
 
     @OneToMany(mappedBy = "room")
-    @JsonIgnore //Ngắt hoàn toàn vòng lặp từ room sang renter - tránh lặp lại vô hạn
-    private List<renter> renters = new ArrayList<>();
+    @JsonIgnore //Ngáº¯t hoÃ n toÃ n vÃ²ng láº·p tá»« room sang renter - trÃ¡nh láº·p láº¡i vÃ´ háº¡n
+    private List<Renter> renters = new ArrayList<>();
 
     @OneToOne(mappedBy = "room")
     @JsonIgnore
-    private account account;
+    private Account account;
 }

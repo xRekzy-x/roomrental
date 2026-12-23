@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/ping")
-public class pingController {
+public class PingController {
 
     @GetMapping
     public ResponseEntity<String> ping() {

@@ -9,9 +9,9 @@ import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.Map;
 
-import com.hung.roomrental.entity.utilityBill;
-import com.hung.roomrental.entity.room;
-import com.hung.roomrental.repository.utilityBillRepository;
+import com.hung.roomrental.entity.UtilityBill;
+import com.hung.roomrental.entity.Room;
+import com.hung.roomrental.repository.UtilityBillRepository;
 import com.hung.roomrental.repository.RoomRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -28,10 +28,10 @@ import org.springframework.cache.annotation.Cacheable;
 
 @RestController
 @RequestMapping("/api/utility-bills")
-public class utilityBillController {
+public class UtilityBillController {
 
     @Autowired
-    private utilityBillRepository billRepo;
+    private UtilityBillRepository billRepo;
 
     @Autowired
     private RoomRepository roomRepo;
@@ -40,7 +40,7 @@ public class utilityBillController {
     private ElectricMeterReadingRepository meterRepo;
 
     @GetMapping
-    public List<utilityBill> getAllBills(@RequestParam(value = "month", required = false) String month) {
+    public List<UtilityBill> getAllBills(@RequestParam(value = "month", required = false) String month) {
         if (month != null && !month.isBlank()) {
             return billRepo.findByBillingMonth(month);
         }
@@ -48,7 +48,7 @@ public class utilityBillController {
     }
 
     @GetMapping("/room/{roomNumber}/month/{month}")
-    public ResponseEntity<utilityBill> getBillByRoomAndMonth(
+    public ResponseEntity<UtilityBill> getBillByRoomAndMonth(
             @PathVariable String roomNumber,
             @PathVariable String month) {
         return billRepo.findByRoomNumberAndBillingMonth(roomNumber, month)
@@ -61,12 +61,12 @@ public class utilityBillController {
             @PathVariable String roomNumber,
             @RequestParam("month") String currentMonth) {
         try {
-            // Xác định kỳ tháng liền trước
+            // XÃ¡c Ä‘á»‹nh ká»³ thÃ¡ng liá»n trÆ°á»›c
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
             LocalDate date = LocalDate.parse(currentMonth + "-01", formatter).minusMonths(1);
             String prevMonth = date.format(DateTimeFormatter.ofPattern("yyyy-MM"));
 
-            Optional<utilityBill> prevBill = billRepo.findByRoomNumberAndBillingMonth(roomNumber, prevMonth);
+            Optional<UtilityBill> prevBill = billRepo.findByRoomNumberAndBillingMonth(roomNumber, prevMonth);
             
             java.util.Map<String, Object> response = new java.util.HashMap<>();
             if (prevBill.isPresent()) {
@@ -76,34 +76,34 @@ public class utilityBillController {
             }
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Lỗi định dạng kỳ hóa đơn: " + e.getMessage());
+            return ResponseEntity.badRequest().body("Lá»—i Ä‘á»‹nh dáº¡ng ká»³ hÃ³a Ä‘Æ¡n: " + e.getMessage());
         }
     }
 
     @PostMapping
     @CacheEvict(value = {"utilityBoard", "paymentRoomStatus"}, allEntries = true)
-    public ResponseEntity<?> createOrUpdateBill(@RequestBody utilityBill newBill) {
+    public ResponseEntity<?> createOrUpdateBill(@RequestBody UtilityBill newBill) {
         if (newBill.getRoomNumber() == null || newBill.getRoomNumber().isBlank()) {
-            return ResponseEntity.badRequest().body("Số phòng không được bỏ trống.");
+            return ResponseEntity.badRequest().body("Sá»‘ phÃ²ng khÃ´ng Ä‘Æ°á»£c bá» trá»‘ng.");
         }
         if (newBill.getBillingMonth() == null || newBill.getBillingMonth().isBlank()) {
-            return ResponseEntity.badRequest().body("Tháng thanh toán không được bỏ trống.");
+            return ResponseEntity.badRequest().body("ThÃ¡ng thanh toÃ¡n khÃ´ng Ä‘Æ°á»£c bá» trá»‘ng.");
         }
 
-        room r = roomRepo.findById(newBill.getRoomNumber()).orElse(null);
+        Room r = roomRepo.findById(newBill.getRoomNumber()).orElse(null);
         if (r == null) {
-            return ResponseEntity.badRequest().body("Phòng trọ không tồn tại.");
+            return ResponseEntity.badRequest().body("PhÃ²ng trá» khÃ´ng tá»“n táº¡i.");
         }
 
         if (newBill.getRoomPrice() == null) {
             newBill.setRoomPrice(r.getPrice());
         }
 
-        Optional<utilityBill> existingOpt = billRepo.findByRoomNumberAndBillingMonth(newBill.getRoomNumber(), newBill.getBillingMonth());
+        Optional<UtilityBill> existingOpt = billRepo.findByRoomNumberAndBillingMonth(newBill.getRoomNumber(), newBill.getBillingMonth());
         
-        utilityBill billToSave;
+        UtilityBill billToSave;
         if (existingOpt.isPresent()) {
-            utilityBill existing = existingOpt.get();
+            UtilityBill existing = existingOpt.get();
             existing.setOldElectricity(newBill.getOldElectricity());
             existing.setNewElectricity(newBill.getNewElectricity());
             existing.setElectricityFee(newBill.getElectricityFee());
@@ -117,7 +117,7 @@ public class utilityBillController {
             billToSave = newBill;
         }
 
-        utilityBill saved = billRepo.save(billToSave);
+        UtilityBill saved = billRepo.save(billToSave);
         return ResponseEntity.ok(saved);
     }
 
@@ -130,14 +130,14 @@ public class utilityBillController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    // Thêm endpoint trả về toàn bộ dữ liệu cho bảng Hóa đơn chỉ trong 1 request:
+    // ThÃªm endpoint tráº£ vá» toÃ n bá»™ dá»¯ liá»‡u cho báº£ng HÃ³a Ä‘Æ¡n chá»‰ trong 1 request:
     @GetMapping("/board")
     @Cacheable(value = "utilityBoard", key = "#month")
     public ResponseEntity<Map<String, Object>> getUtilityBoard(@RequestParam("month") String month) {
         String prevMonth = YearMonth.parse(month).minusMonths(1).toString();
 
         List<RoomSummaryDto> rooms = roomRepo.findAllRoomSummaries();
-        List<utilityBill> bills = billRepo.findByBillingMonth(month);
+        List<UtilityBill> bills = billRepo.findByBillingMonth(month);
         List<PrevElectricityDto> prevBills = billRepo.findPrevElectricityByMonth(prevMonth);
         List<MeterBoardDto> meters = meterRepo.findBoardMetersByMonth(month);
 

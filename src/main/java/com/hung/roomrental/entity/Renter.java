@@ -33,17 +33,17 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class renter {
+public class Renter {
 
     @Id
     @Column(name = "id", nullable = false, unique = true, length = 30)
     private String id;
 
-    @NotBlank(message = "Tên khách thuê không được để trống")
+    @NotBlank(message = "TÃªn khÃ¡ch thuÃª khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng")
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
 
-    @NotBlank(message = "CCCD không được để trống")
+    @NotBlank(message = "CCCD khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng")
     @Column(name = "cccd_number", nullable = false, unique = true, length = 20)
     private String cccdNumber;
 
@@ -56,7 +56,7 @@ public class renter {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_number")
     @JsonIgnoreProperties({"renters", "account", "hibernateLazyInitializer", "handler"})
-    private room room;
+    private Room room;
 
     @Transient
     @JsonIgnore

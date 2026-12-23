@@ -1,13 +1,13 @@
 package com.hung.roomrental.controller;
 
 import com.hung.roomrental.dto.RoomSummaryDto;
-import com.hung.roomrental.entity.renter;
-import com.hung.roomrental.entity.room;
-import com.hung.roomrental.entity.roomStatus;
-import com.hung.roomrental.entity.vehicle;
+import com.hung.roomrental.entity.Renter;
+import com.hung.roomrental.entity.Room;
+import com.hung.roomrental.entity.RoomStatus;
+import com.hung.roomrental.entity.Vehicle;
 import com.hung.roomrental.repository.RoomRepository;
-import com.hung.roomrental.repository.renterRepository;
-import com.hung.roomrental.repository.vehicleRepository;
+import com.hung.roomrental.repository.RenterRepository;
+import com.hung.roomrental.repository.VehicleRepository;
 import com.hung.roomrental.service.RoomSequenceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -23,16 +23,16 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/rooms")
-public class roomController {
+public class RoomController {
 
     @Autowired
     private RoomRepository roomRepo;
 
     @Autowired
-    private renterRepository renterRepo;
+    private RenterRepository renterRepo;
 
     @Autowired
-    private vehicleRepository vehicleRepo;
+    private VehicleRepository vehicleRepo;
 
     @Autowired
     private RoomSequenceService roomSequenceService;
@@ -45,12 +45,12 @@ public class roomController {
 
     @PostMapping
     @CacheEvict(value = {"rooms", "utilityBoard", "paymentRoomStatus"}, allEntries = true)
-    public ResponseEntity<?> createRoom(@RequestBody room newRoom) {
+    public ResponseEntity<?> createRoom(@RequestBody Room newRoom) {
         if (newRoom.getRoomNumber() == null || newRoom.getRoomNumber().isBlank()) {
-            return ResponseEntity.badRequest().body("Số phòng không được để trống.");
+            return ResponseEntity.badRequest().body("Sá»‘ phÃ²ng khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng.");
         }
         if (roomRepo.existsById(newRoom.getRoomNumber())) {
-            return ResponseEntity.badRequest().body("Phòng đã tồn tại!");
+            return ResponseEntity.badRequest().body("PhÃ²ng Ä‘Ã£ tá»“n táº¡i!");
         }
         if (newRoom.getCurrentRenters() == null) newRoom.setCurrentRenters(0);
         if (newRoom.getCurrentVehicles() == null) newRoom.setCurrentVehicles(0);
@@ -64,7 +64,7 @@ public class roomController {
     @Transactional
     @CacheEvict(value = {"rooms", "utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> deleteRoom(@PathVariable String roomNumber) {
-        room r = roomRepo.findById(roomNumber).orElse(null);
+        Room r = roomRepo.findById(roomNumber).orElse(null);
         if (r == null) {
             return ResponseEntity.notFound().build();
         }
@@ -75,25 +75,25 @@ public class roomController {
     @PutMapping("/{roomNumber}")
     @Transactional
     @CacheEvict(value = {"rooms", "utilityBoard", "paymentRoomStatus"}, allEntries = true)
-    public ResponseEntity<room> updateRoom(
+    public ResponseEntity<Room> updateRoom(
             @PathVariable String roomNumber,
-            @RequestBody room updatedRoom) {
+            @RequestBody Room updatedRoom) {
 
-        room existing = roomRepo.findById(roomNumber).orElse(null);
+        Room existing = roomRepo.findById(roomNumber).orElse(null);
         if (existing == null) {
             return ResponseEntity.notFound().build();
         }
 
-        roomStatus oldStatus = existing.getStatus();
-        roomStatus newStatus = updatedRoom.getStatus();
+        RoomStatus oldStatus = existing.getStatus();
+        RoomStatus newStatus = updatedRoom.getStatus();
 
         existing.setArea(updatedRoom.getArea());
         existing.setPrice(updatedRoom.getPrice());
         existing.setStatus(newStatus);
 
-        if (oldStatus == roomStatus.OCCUPIED && newStatus == roomStatus.AVAILABLE) {
-            List<renter> renters = renterRepo.findByRoomRoomNumber(roomNumber);
-            for (renter r : renters) {
+        if (oldStatus == RoomStatus.OCCUPIED && newStatus == RoomStatus.AVAILABLE) {
+            List<Renter> renters = renterRepo.findByRoomRoomNumber(roomNumber);
+            for (Renter r : renters) {
                 roomSequenceService.releaseRenterIdAndDecrement(r.getId(), roomNumber);
             }
             renterRepo.deleteAll(renters);
@@ -104,7 +104,7 @@ public class roomController {
 
     @GetMapping("/{roomNumber}/details")
     public ResponseEntity<?> getRoomDetails(@PathVariable String roomNumber) {
-        room target = roomRepo.findById(roomNumber).orElse(null);
+        Room target = roomRepo.findById(roomNumber).orElse(null);
         if (target == null) {
             return ResponseEntity.notFound().build();
         }
@@ -118,7 +118,7 @@ public class roomController {
         details.put("currentVehicles", target.getCurrentVehicles());
 
         var renterList = new ArrayList<>();
-        for (renter r : renterRepo.findByRoomRoomNumber(roomNumber)) {
+        for (Renter r : renterRepo.findByRoomRoomNumber(roomNumber)) {
             var rMap = new HashMap<String, Object>();
             rMap.put("fullName", r.getFullName());
             rMap.put("cccd", r.getCccdNumber());
@@ -129,7 +129,7 @@ public class roomController {
         details.put("renters", renterList);
 
         var vehicleList = new ArrayList<>();
-        for (vehicle v : vehicleRepo.findByRoomRoomNumber(roomNumber)) {
+        for (Vehicle v : vehicleRepo.findByRoomRoomNumber(roomNumber)) {
             var vMap = new HashMap<String, Object>();
             vMap.put("plateNumber", v.getPlateNumber());
             vMap.put("vehicleType", v.getVehicleType() != null ? v.getVehicleType() : "-");

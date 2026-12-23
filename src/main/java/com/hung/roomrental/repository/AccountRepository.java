@@ -1,6 +1,6 @@
 package com.hung.roomrental.repository;
 
-import com.hung.roomrental.entity.account;
+import com.hung.roomrental.entity.Account;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -9,17 +9,17 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface accountRepository extends JpaRepository<account, Long> {
+public interface AccountRepository extends JpaRepository<Account, Long> {
 
     @Override
     @EntityGraph(attributePaths = {"room"})
-    List<account> findAll();
+    List<Account> findAll();
 
     @Override
     @EntityGraph(attributePaths = {"room"})
-    Optional<account> findById(Long id);
+    Optional<Account> findById(Long id);
 
-    Optional<account> findByUsername(String username);
+    Optional<Account> findByUsername(String username);
 
-    Optional<account> findByRoomRoomNumber(String roomNumber);
+    Optional<Account> findByRoomRoomNumber(String roomNumber);
 }

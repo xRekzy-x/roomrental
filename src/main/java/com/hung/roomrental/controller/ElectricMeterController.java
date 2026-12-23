@@ -4,6 +4,8 @@ import com.hung.roomrental.entity.ElectricMeterReading;
 import com.hung.roomrental.service.ElectricMeterService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +24,7 @@ public class ElectricMeterController {
 
     private final ElectricMeterService electricMeterService;
 
+    @CacheEvict(value = "utilityBoard", allEntries = true)
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> uploadMeterReading(
             @PathVariable String roomNumber,

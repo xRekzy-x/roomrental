@@ -1,6 +1,6 @@
 package com.hung.roomrental.repository;
 
-import com.hung.roomrental.entity.renter;
+import com.hung.roomrental.entity.Renter;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,26 +14,26 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface renterRepository extends JpaRepository<renter, String> {
+public interface RenterRepository extends JpaRepository<Renter, String> {
 
     @Override
     @EntityGraph(attributePaths = {"room"})
-    List<renter> findAll();
+    List<Renter> findAll();
 
     @Override
     @EntityGraph(attributePaths = {"room"})
-    Optional<renter> findById(String id);
+    Optional<Renter> findById(String id);
 
     @Override
     @EntityGraph(attributePaths = {"room"})
-    List<renter> findAllById(Iterable<String> ids);
+    List<Renter> findAllById(Iterable<String> ids);
 
-    Optional<renter> findByCccdNumber(String cccdNumber);
+    Optional<Renter> findByCccdNumber(String cccdNumber);
 
     @EntityGraph(attributePaths = {"room"})
-    List<renter> findByRoomRoomNumber(String roomNumber);
+    List<Renter> findByRoomRoomNumber(String roomNumber);
 
-    @Query("SELECT COUNT(r) FROM renter r WHERE r.room.roomNumber = :roomNumber")
+    @Query("SELECT COUNT(r) FROM Renter r WHERE r.room.roomNumber = :roomNumber")
     long countRentersInRoom(@Param("roomNumber") String roomNumber);
 
     @Modifying

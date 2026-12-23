@@ -1,24 +1,26 @@
 package com.hung.roomrental.controller;
 
-import com.hung.roomrental.entity.account;
-import com.hung.roomrental.entity.role;
-import com.hung.roomrental.entity.room;
+import com.hung.roomrental.entity.Account;
+import com.hung.roomrental.entity.Role;
+import com.hung.roomrental.entity.Room;
 import com.hung.roomrental.repository.RoomRepository;
-import com.hung.roomrental.repository.accountRepository;
+import com.hung.roomrental.repository.AccountRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/accounts")
-public class accountController {
+public class AccountController {
 
     @Autowired
-    private accountRepository accountRepo;
+    private AccountRepository accountRepo;
 
     @Autowired
     private RoomRepository roomRepo;
@@ -27,11 +29,13 @@ public class accountController {
     private PasswordEncoder passwordEncoder;
 
     @GetMapping
-    public List<account> getAllAccounts() {
+    @Cacheable("accounts")
+    public List<Account> getAllAccounts() {
         return accountRepo.findAll();
     }
 
     @PostMapping
+    @CacheEvict(value = "accounts", allEntries = true)
     public ResponseEntity<?> createAccount(@RequestBody Map<String, Object> payload) {
         String username = (String) payload.get("username");
         String password = (String) payload.get("password");
@@ -39,18 +43,18 @@ public class accountController {
         String roomNumber = (String) payload.get("roomNumber");
 
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
-            return ResponseEntity.badRequest().body("Tên đăng nhập và mật khẩu không được để trống.");
+            return ResponseEntity.badRequest().body("TÃªn Ä‘Äƒng nháº­p vÃ  máº­t kháº©u khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng.");
         }
 
-        account newAccount = new account();
+        Account newAccount = new Account();
         newAccount.setUsername(username.trim());
         newAccount.setPassword(passwordEncoder.encode(password));
-        newAccount.setRole(role.valueOf(roleStr));
+        newAccount.setRole(Role.valueOf(roleStr));
 
         if (roomNumber != null && !roomNumber.isBlank()) {
-            room r = roomRepo.findById(roomNumber.trim()).orElse(null);
+            Room r = roomRepo.findById(roomNumber.trim()).orElse(null);
             if (r == null) {
-                return ResponseEntity.badRequest().body("Phòng " + roomNumber + " không tồn tại!");
+                return ResponseEntity.badRequest().body("PhÃ²ng " + roomNumber + " khÃ´ng tá»“n táº¡i!");
             }
             newAccount.setRoom(r);
             newAccount.setRoomNumber(r.getRoomNumber());
@@ -62,6 +66,7 @@ public class accountController {
     }
 
     @DeleteMapping("/{id}")
+    @CacheEvict(value = "accounts", allEntries = true)
     public ResponseEntity<?> deleteAccount(@PathVariable Long id) {
         return accountRepo.findById(id).map(acc -> {
             accountRepo.delete(acc);
@@ -70,6 +75,7 @@ public class accountController {
     }
 
     @PutMapping("/{id}")
+    @CacheEvict(value = "accounts", allEntries = true)
     public ResponseEntity<?> updateAccount(
             @PathVariable Long id,
             @RequestBody Map<String, Object> payload) {
@@ -82,13 +88,13 @@ public class accountController {
                 acc.setPassword(passwordEncoder.encode(password));
             }
 
-            acc.setRole(role.valueOf((String) payload.get("role")));
+            acc.setRole(Role.valueOf((String) payload.get("role")));
 
             String roomNumber = (String) payload.get("roomNumber");
             if (roomNumber != null && !roomNumber.isBlank()) {
-                room r = roomRepo.findById(roomNumber.trim()).orElse(null);
+                Room r = roomRepo.findById(roomNumber.trim()).orElse(null);
                 if (r == null) {
-                    return ResponseEntity.badRequest().body("Phòng " + roomNumber + " không tồn tại!");
+                    return ResponseEntity.badRequest().body("PhÃ²ng " + roomNumber + " khÃ´ng tá»“n táº¡i!");
                 }
                 acc.setRoom(r);
                 acc.setRoomNumber(r.getRoomNumber());

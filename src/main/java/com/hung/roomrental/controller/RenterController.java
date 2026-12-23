@@ -1,25 +1,27 @@
 package com.hung.roomrental.controller;
 
-import com.hung.roomrental.entity.renter;
-import com.hung.roomrental.entity.room;
-import com.hung.roomrental.entity.roomStatus;
+import com.hung.roomrental.entity.Renter;
+import com.hung.roomrental.entity.Room;
+import com.hung.roomrental.entity.RoomStatus;
 import com.hung.roomrental.repository.RoomRepository;
-import com.hung.roomrental.repository.renterRepository;
+import com.hung.roomrental.repository.RenterRepository;
 import com.hung.roomrental.service.RoomSequenceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.util.List;
 import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/renters")
-public class renterController {
+public class RenterController {
 
     @Autowired
-    private renterRepository renterRepo;
+    private RenterRepository renterRepo;
 
     @Autowired
     private RoomRepository roomRepo;
@@ -28,9 +30,10 @@ public class renterController {
     private RoomSequenceService roomSequenceService;
 
     @GetMapping
-    public List<renter> getAllRenters() {
-        List<renter> renters = renterRepo.findAll();
-        for (renter r : renters) {
+    @Cacheable("renters")
+    public List<Renter> getAllRenters() {
+        List<Renter> renters = renterRepo.findAll();
+        for (Renter r : renters) {
             if (r.getRoom() != null) {
                 r.setRoomNumber(r.getRoom().getRoomNumber());
             }
@@ -40,7 +43,8 @@ public class renterController {
 
     @PostMapping
     @Transactional
-    public ResponseEntity<?> createRenter(@RequestBody renter newRenter) {
+    @CacheEvict(value = {"renters", "rooms", "utilityBoard"}, allEntries = true)
+    public ResponseEntity<?> createRenter(@RequestBody Renter newRenter) {
         try {
             String targetRoomNumber = null;
             if (newRenter.getRoomNumber() != null && !newRenter.getRoomNumber().isBlank()) {
@@ -50,17 +54,17 @@ public class renterController {
             }
 
             if (targetRoomNumber == null || targetRoomNumber.isBlank()) {
-                return ResponseEntity.badRequest().body("Vui lòng cung cấp số phòng của khách thuê.");
+                return ResponseEntity.badRequest().body("Vui lÃ²ng cung cáº¥p sá»‘ phÃ²ng cá»§a khÃ¡ch thuÃª.");
             }
 
-            room existingRoom = roomRepo.findById(targetRoomNumber).orElse(null);
+            Room existingRoom = roomRepo.findById(targetRoomNumber).orElse(null);
             if (existingRoom == null) {
-                return ResponseEntity.badRequest().body("Phòng trọ mang số " + targetRoomNumber + " không tồn tại!");
+                return ResponseEntity.badRequest().body("PhÃ²ng trá» mang sá»‘ " + targetRoomNumber + " khÃ´ng tá»“n táº¡i!");
             }
 
             String generatedId = roomSequenceService.allocateRenterIdAndIncrement(targetRoomNumber);
 
-            renter entity = new renter();
+            Renter entity = new Renter();
             entity.setId(generatedId);
             entity.setFullName(newRenter.getFullName() != null ? newRenter.getFullName().trim() : null);
             entity.setCccdNumber(newRenter.getCccdNumber() != null ? newRenter.getCccdNumber().trim() : null);
@@ -69,22 +73,23 @@ public class renterController {
             entity.setRoom(existingRoom);
             entity.setRoomNumber(targetRoomNumber);
 
-            renter savedRenter = renterRepo.saveAndFlush(entity);
+            Renter savedRenter = renterRepo.saveAndFlush(entity);
 
-            if (existingRoom.getStatus() == roomStatus.AVAILABLE) {
-                roomRepo.updateRoomStatus(targetRoomNumber, roomStatus.OCCUPIED);
-                existingRoom.setStatus(roomStatus.OCCUPIED);
+            if (existingRoom.getStatus() == RoomStatus.AVAILABLE) {
+                roomRepo.updateRoomStatus(targetRoomNumber, RoomStatus.OCCUPIED);
+                existingRoom.setStatus(RoomStatus.OCCUPIED);
             }
 
             return ResponseEntity.ok(savedRenter);
         } catch (Exception e) {
             e.printStackTrace();
-            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
         }
     }
 
     @DeleteMapping("/{id}")
     @Transactional
+    @CacheEvict(value = {"renters", "rooms", "utilityBoard"}, allEntries = true)
     public ResponseEntity<?> deleteRenter(@PathVariable String id) {
         return renterRepo.findById(id).map(r -> {
             String roomNumber = (r.getRoom() != null) ? r.getRoom().getRoomNumber() : null;
@@ -92,13 +97,13 @@ public class renterController {
             renterRepo.delete(r);
             renterRepo.flush();
 
-            // Thay thế trigger after_renter_delete
+            // Thay tháº¿ trigger after_renter_delete
             roomSequenceService.releaseRenterIdAndDecrement(id, roomNumber);
 
             if (roomNumber != null) {
                 long remainingRenters = renterRepo.countRentersInRoom(roomNumber);
                 if (remainingRenters == 0) {
-                    roomRepo.updateRoomStatus(roomNumber, roomStatus.AVAILABLE);
+                    roomRepo.updateRoomStatus(roomNumber, RoomStatus.AVAILABLE);
                 }
             }
 
@@ -108,19 +113,20 @@ public class renterController {
 
     @PutMapping("/{id}")
     @Transactional
+    @CacheEvict(value = {"renters", "rooms", "utilityBoard"}, allEntries = true)
     public ResponseEntity<?> updateRenter(
             @PathVariable String id,
-            @RequestBody renter updated) {
+            @RequestBody Renter updated) {
         try {
-            renter r = renterRepo.findById(id)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy khách thuê."));
+            Renter r = renterRepo.findById(id)
+                    .orElseThrow(() -> new RuntimeException("KhÃ´ng tÃ¬m tháº¥y khÃ¡ch thuÃª."));
 
             String oldRoomNumber = (r.getRoom() != null) ? r.getRoom().getRoomNumber() : null;
             String newRoomNumber = (updated.getRoomNumber() != null && !updated.getRoomNumber().isBlank())
                     ? updated.getRoomNumber().trim()
                     : oldRoomNumber;
 
-            // Trường hợp 1: Không đổi phòng -> giữ nguyên ID cũ
+            // TrÆ°á»ng há»£p 1: KhÃ´ng Ä‘á»•i phÃ²ng -> giá»¯ nguyÃªn ID cÅ©
             if (Objects.equals(oldRoomNumber, newRoomNumber)) {
                 r.setFullName(updated.getFullName());
                 r.setPhone(updated.getPhone());
@@ -130,9 +136,9 @@ public class renterController {
                 return ResponseEntity.ok(renterRepo.saveAndFlush(r));
             }
 
-            // Trường hợp 2: Đổi phòng -> thay thế trigger after_renter_update (đổi sang ID mới)
-            room targetRoom = roomRepo.findById(newRoomNumber)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng " + newRoomNumber));
+            // TrÆ°á»ng há»£p 2: Äá»•i phÃ²ng -> thay tháº¿ trigger after_renter_update (Ä‘á»•i sang ID má»›i)
+            Room targetRoom = roomRepo.findById(newRoomNumber)
+                    .orElseThrow(() -> new RuntimeException("KhÃ´ng tÃ¬m tháº¥y phÃ²ng " + newRoomNumber));
 
             String newId = roomSequenceService.moveRenterRoom(id, oldRoomNumber, newRoomNumber);
 
@@ -142,7 +148,7 @@ public class renterController {
             renterRepo.delete(r);
             renterRepo.flush();
 
-            renter moved = new renter();
+            Renter moved = new Renter();
             moved.setId(newId);
             moved.setFullName(updated.getFullName());
             moved.setCccdNumber(cccd);
@@ -151,18 +157,18 @@ public class renterController {
             moved.setRoom(targetRoom);
             moved.setRoomNumber(newRoomNumber);
 
-            renter savedMoved = renterRepo.saveAndFlush(moved);
+            Renter savedMoved = renterRepo.saveAndFlush(moved);
 
             if (oldRoomNumber != null && renterRepo.countRentersInRoom(oldRoomNumber) == 0) {
-                roomRepo.updateRoomStatus(oldRoomNumber, roomStatus.AVAILABLE);
+                roomRepo.updateRoomStatus(oldRoomNumber, RoomStatus.AVAILABLE);
             }
-            if (targetRoom.getStatus() == roomStatus.AVAILABLE) {
-                roomRepo.updateRoomStatus(newRoomNumber, roomStatus.OCCUPIED);
+            if (targetRoom.getStatus() == RoomStatus.AVAILABLE) {
+                roomRepo.updateRoomStatus(newRoomNumber, RoomStatus.OCCUPIED);
             }
 
             return ResponseEntity.ok(savedMoved);
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
         }
     }
 }

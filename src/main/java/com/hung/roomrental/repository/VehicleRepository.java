@@ -1,6 +1,6 @@
 package com.hung.roomrental.repository;
 
-import com.hung.roomrental.entity.vehicle;
+import com.hung.roomrental.entity.Vehicle;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,24 +14,24 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface vehicleRepository extends JpaRepository<vehicle, String> {
-    Optional<vehicle> findByPlateNumber(String plateNumber);
+public interface VehicleRepository extends JpaRepository<Vehicle, String> {
+    Optional<Vehicle> findByPlateNumber(String plateNumber);
 
     @EntityGraph(attributePaths = {"room"})
-    List<vehicle> findByRoomRoomNumber(String roomNumber);
-
-    @Override
-    @EntityGraph(attributePaths = {"room"})
-    List<vehicle> findAll();
+    List<Vehicle> findByRoomRoomNumber(String roomNumber);
 
     @Override
     @EntityGraph(attributePaths = {"room"})
-    Optional<vehicle> findById(String id);
+    List<Vehicle> findAll();
 
     @Override
     @EntityGraph(attributePaths = {"room"})
-    List<vehicle> findAllById(Iterable<String> ids);
-    // ĐÃ SỬA: Thêm clearAutomatically và flushAutomatically để ép Hibernate xóa cache sau khi ghi
+    Optional<Vehicle> findById(String id);
+
+    @Override
+    @EntityGraph(attributePaths = {"room"})
+    List<Vehicle> findAllById(Iterable<String> ids);
+    // ÄÃƒ Sá»¬A: ThÃªm clearAutomatically vÃ  flushAutomatically Ä‘á»ƒ Ã©p Hibernate xÃ³a cache sau khi ghi
     @Modifying
     @Transactional
     @Query(value = "INSERT INTO vehicle (id, plate_number, vehicle_type, room_number) VALUES (:id, :plateNumber, :vehicleType, :roomNumber)", nativeQuery = true)

@@ -25,7 +25,7 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class vehicle {
+public class Vehicle {
 
     @Id
     @Column(name = "id", nullable = false, unique = true, length = 40)
@@ -37,10 +37,10 @@ public class vehicle {
     @Column(name = "vehicle_type", length = 20)
     private String vehicleType;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_number")
     @JsonIgnoreProperties({"renters", "hibernateLazyInitializer", "handler"})
-    private room room;
+    private Room room;
 
     @Transient
     @JsonIgnore

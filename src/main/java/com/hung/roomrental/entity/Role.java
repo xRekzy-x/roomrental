@@ -1,6 +1,6 @@
 package com.hung.roomrental.entity;
 
-public enum role {
+public enum Role {
     ADMIN,
     RENTER
 }

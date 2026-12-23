@@ -1,10 +1,10 @@
 package com.hung.roomrental.dto;
 
-import com.hung.roomrental.entity.payment;
-import com.hung.roomrental.entity.renter;
-import com.hung.roomrental.entity.room;
-import com.hung.roomrental.entity.utilityBill;
-import com.hung.roomrental.entity.vehicle;
+import com.hung.roomrental.entity.Payment;
+import com.hung.roomrental.entity.Renter;
+import com.hung.roomrental.entity.Room;
+import com.hung.roomrental.entity.UtilityBill;
+import com.hung.roomrental.entity.Vehicle;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -17,14 +17,14 @@ import java.util.List;
 @AllArgsConstructor
 public class SyncPushRequest {
 
-    // Danh sách các bản ghi được thêm mới (CREATED) hoặc chỉnh sửa (UPDATED) dưới local
-    private List<room> rooms = new ArrayList<>();
-    private List<renter> renters = new ArrayList<>();
-    private List<vehicle> vehicles = new ArrayList<>();
-    private List<utilityBill> utilityBills = new ArrayList<>();
-    private List<payment> payments = new ArrayList<>();
+    // Danh sÃ¡ch cÃ¡c báº£n ghi Ä‘Æ°á»£c thÃªm má»›i (CREATED) hoáº·c chá»‰nh sá»­a (UPDATED) dÆ°á»›i local
+    private List<Room> rooms = new ArrayList<>();
+    private List<Renter> renters = new ArrayList<>();
+    private List<Vehicle> vehicles = new ArrayList<>();
+    private List<UtilityBill> utilityBills = new ArrayList<>();
+    private List<Payment> payments = new ArrayList<>();
 
-    // Danh sách ID của các bản ghi đã bị đánh dấu xóa (DELETED) dưới local
+    // Danh sÃ¡ch ID cá»§a cÃ¡c báº£n ghi Ä‘Ã£ bá»‹ Ä‘Ã¡nh dáº¥u xÃ³a (DELETED) dÆ°á»›i local
     private DeletedRecords deleted = new DeletedRecords();
 
     @Data

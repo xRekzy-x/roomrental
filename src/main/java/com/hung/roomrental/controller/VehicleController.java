@@ -1,24 +1,26 @@
 package com.hung.roomrental.controller;
 
-import com.hung.roomrental.entity.room;
-import com.hung.roomrental.entity.vehicle;
+import com.hung.roomrental.entity.Room;
+import com.hung.roomrental.entity.Vehicle;
 import com.hung.roomrental.repository.RoomRepository;
-import com.hung.roomrental.repository.vehicleRepository;
+import com.hung.roomrental.repository.VehicleRepository;
 import com.hung.roomrental.service.RoomSequenceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.util.List;
 import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/vehicles")
-public class vehicleController {
+public class VehicleController {
 
     @Autowired
-    private vehicleRepository vehicleRepo;
+    private VehicleRepository vehicleRepo;
 
     @Autowired
     private RoomRepository roomRepo;
@@ -27,16 +29,18 @@ public class vehicleController {
     private RoomSequenceService roomSequenceService;
 
     @GetMapping
-    public List<vehicle> getAllVehicles() {
+    @Cacheable("vehicles")
+    public List<Vehicle> getAllVehicles() {
         return vehicleRepo.findAll();
     }
 
     @PostMapping
     @Transactional
-    public ResponseEntity<?> createVehicle(@RequestBody vehicle newVehicle) {
+    @CacheEvict(value = {"vehicles", "rooms"}, allEntries = true)
+    public ResponseEntity<?> createVehicle(@RequestBody Vehicle newVehicle) {
         try {
             if (newVehicle.getPlateNumber() == null || newVehicle.getPlateNumber().isBlank()) {
-                return ResponseEntity.badRequest().body("Vui lòng cung cấp biển số xe hợp lệ.");
+                return ResponseEntity.badRequest().body("Vui lÃ²ng cung cáº¥p biá»ƒn sá»‘ xe há»£p lá»‡.");
             }
 
             String targetRoomNumber = null;
@@ -47,33 +51,34 @@ public class vehicleController {
             }
 
             if (targetRoomNumber == null || targetRoomNumber.isBlank()) {
-                return ResponseEntity.badRequest().body("Vui lòng cung cấp số phòng sở hữu phương tiện.");
+                return ResponseEntity.badRequest().body("Vui lÃ²ng cung cáº¥p sá»‘ phÃ²ng sá»Ÿ há»¯u phÆ°Æ¡ng tiá»‡n.");
             }
 
-            room existingRoom = roomRepo.findById(targetRoomNumber).orElse(null);
+            Room existingRoom = roomRepo.findById(targetRoomNumber).orElse(null);
             if (existingRoom == null) {
-                return ResponseEntity.badRequest().body("Phòng trọ mang số " + targetRoomNumber + " không tồn tại!");
+                return ResponseEntity.badRequest().body("PhÃ²ng trá» mang sá»‘ " + targetRoomNumber + " khÃ´ng tá»“n táº¡i!");
             }
 
             String generatedId = roomSequenceService.allocateVehicleIdAndIncrement(targetRoomNumber);
 
-            vehicle entity = new vehicle();
+            Vehicle entity = new Vehicle();
             entity.setId(generatedId);
             entity.setPlateNumber(newVehicle.getPlateNumber().trim());
             entity.setVehicleType(newVehicle.getVehicleType() != null && !newVehicle.getVehicleType().isBlank() ? newVehicle.getVehicleType().trim() : null);
             entity.setRoom(existingRoom);
             entity.setRoomNumber(targetRoomNumber);
 
-            vehicle savedVehicle = vehicleRepo.saveAndFlush(entity);
+            Vehicle savedVehicle = vehicleRepo.saveAndFlush(entity);
             return ResponseEntity.ok(savedVehicle);
         } catch (Exception e) {
             e.printStackTrace();
-            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
         }
     }
 
     @DeleteMapping("/{id}")
     @Transactional
+    @CacheEvict(value = {"vehicles", "rooms"}, allEntries = true)
     public ResponseEntity<?> deleteVehicle(@PathVariable String id) {
         return vehicleRepo.findById(id).map(v -> {
             String roomNumber = (v.getRoom() != null) ? v.getRoom().getRoomNumber() : null;
@@ -81,7 +86,7 @@ public class vehicleController {
             vehicleRepo.delete(v);
             vehicleRepo.flush();
 
-            // Thay thế trigger after_vehicle_delete
+            // Thay tháº¿ trigger after_vehicle_delete
             roomSequenceService.releaseVehicleIdAndDecrement(id, roomNumber);
 
             return ResponseEntity.ok().build();
@@ -90,11 +95,12 @@ public class vehicleController {
 
     @PutMapping("/{id}")
     @Transactional
+    @CacheEvict(value = {"vehicles", "rooms"}, allEntries = true)
     public ResponseEntity<?> updateVehicle(
             @PathVariable String id,
-            @RequestBody vehicle updated) {
+            @RequestBody Vehicle updated) {
         try {
-            vehicle v = vehicleRepo.findById(id).orElse(null);
+            Vehicle v = vehicleRepo.findById(id).orElse(null);
             if (v == null) {
                 return ResponseEntity.notFound().build();
             }
@@ -104,23 +110,23 @@ public class vehicleController {
                     ? updated.getRoomNumber().trim()
                     : oldRoomNumber;
 
-            // Trường hợp 1: Không đổi phòng
+            // TrÆ°á»ng há»£p 1: KhÃ´ng Ä‘á»•i phÃ²ng
             if (Objects.equals(oldRoomNumber, newRoomNumber)) {
                 v.setPlateNumber(updated.getPlateNumber());
                 v.setVehicleType(updated.getVehicleType());
                 return ResponseEntity.ok(vehicleRepo.saveAndFlush(v));
             }
 
-            // Trường hợp 2: Đổi phòng -> thay thế trigger after_vehicle_update
-            room targetRoom = roomRepo.findById(newRoomNumber)
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng " + newRoomNumber));
+            // TrÆ°á»ng há»£p 2: Äá»•i phÃ²ng -> thay tháº¿ trigger after_vehicle_update
+            Room targetRoom = roomRepo.findById(newRoomNumber)
+                    .orElseThrow(() -> new RuntimeException("KhÃ´ng tÃ¬m tháº¥y phÃ²ng " + newRoomNumber));
 
             String newId = roomSequenceService.moveVehicleRoom(id, oldRoomNumber, newRoomNumber);
 
             vehicleRepo.delete(v);
             vehicleRepo.flush();
 
-            vehicle moved = new vehicle();
+            Vehicle moved = new Vehicle();
             moved.setId(newId);
             moved.setPlateNumber(updated.getPlateNumber());
             moved.setVehicleType(updated.getVehicleType());
@@ -129,7 +135,7 @@ public class vehicleController {
 
             return ResponseEntity.ok(vehicleRepo.saveAndFlush(moved));
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("Lỗi máy chủ: " + e.getMessage());
+            return ResponseEntity.status(500).body("Lá»—i mÃ¡y chá»§: " + e.getMessage());
         }
     }
 }

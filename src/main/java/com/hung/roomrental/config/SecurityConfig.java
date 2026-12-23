@@ -1,7 +1,7 @@
 package com.hung.roomrental.config;
 
-import com.hung.roomrental.entity.account;
-import com.hung.roomrental.repository.accountRepository;
+import com.hung.roomrental.entity.Account;
+import com.hung.roomrental.repository.AccountRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,9 +13,9 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-/*Cho phép đi qua không cần login: Trang login.html, CSS/JS, Webhook SePay (/api/payments/sepay-webhook), Ping (/api/ping), và API đồng bộ (/api/sync/** — hoặc bạn có thể thêm header API key riêng cho sync).
+/*Cho phÃ©p Ä‘i qua khÃ´ng cáº§n login: Trang login.html, CSS/JS, Webhook SePay (/api/payments/sepay-webhook), Ping (/api/ping), vÃ  API Ä‘á»“ng bá»™ (/api/sync/** â€” hoáº·c báº¡n cÃ³ thá»ƒ thÃªm header API key riÃªng cho sync).
 
-Yêu cầu quyền ADMIN: Toàn bộ các trang quản trị (index.html, utility-bills.html, payments.html,...) và các API /api/** còn lại. */
+YÃªu cáº§u quyá»n ADMIN: ToÃ n bá»™ cÃ¡c trang quáº£n trá»‹ (index.html, utility-bills.html, payments.html,...) vÃ  cÃ¡c API /api/** cÃ²n láº¡i. */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
@@ -26,15 +26,15 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(accountRepository accountRepo) {
+    public UserDetailsService userDetailsService(AccountRepository accountRepo) {
         return username -> {
-            account acc = accountRepo.findByUsername(username)
-                    .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy tài khoản: " + username));
+            Account acc = accountRepo.findByUsername(username)
+                    .orElseThrow(() -> new UsernameNotFoundException("KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n: " + username));
 
             return User.builder()
                     .username(acc.getUsername())
                     .password(acc.getPassword())
-                    .roles(acc.getRole().name()) // ADMIN hoặc RENTER
+                    .roles(acc.getRole().name()) // ADMIN hoáº·c RENTER
                     .build();
         };
     }
@@ -42,13 +42,13 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-            // Tắt CSRF để các lệnh fetch POST/PUT/DELETE từ app.js và SePay webhook hoạt động bình thường
+            // Táº¯t CSRF Ä‘á»ƒ cÃ¡c lá»‡nh fetch POST/PUT/DELETE tá»« app.js vÃ  SePay webhook hoáº¡t Ä‘á»™ng bÃ¬nh thÆ°á»ng
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
-                // Tài nguyên public & Webhook bên thứ 3
+                // TÃ i nguyÃªn public & Webhook bÃªn thá»© 3
                 .requestMatchers("/login.html", "/css/**", "/js/**").permitAll()
                 .requestMatchers("/api/ping", "/api/payments/sepay-webhook", "/api/sync/**").permitAll()
-                // Các trang quản lý và API chỉ dành cho ADMIN
+                // CÃ¡c trang quáº£n lÃ½ vÃ  API chá»‰ dÃ nh cho ADMIN
                 .anyRequest().hasRole("ADMIN")
             )
             .formLogin(form -> form
@@ -65,10 +65,10 @@ public class SecurityConfig {
                 .deleteCookies("JSESSIONID")
                 .permitAll()
             )
-            // Nếu gọi API khi hết phiên đăng nhập thì trả về 401 thay vì redirect HTML
+            // Náº¿u gá»i API khi háº¿t phiÃªn Ä‘Äƒng nháº­p thÃ¬ tráº£ vá» 401 thay vÃ¬ redirect HTML
             .exceptionHandling(ex -> ex
                 .defaultAuthenticationEntryPointFor(
-                    (req, res, authEx) -> res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Chưa đăng nhập hoặc hết phiên"),
+                    (req, res, authEx) -> res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "ChÆ°a Ä‘Äƒng nháº­p hoáº·c háº¿t phiÃªn"),
                     req -> req.getRequestURI().startsWith("/api/")
                 )
             );
