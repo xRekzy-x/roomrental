@@ -822,6 +822,33 @@ function closeMeterModal() {
     }
 }
 
+// Hàm dùng chung để nén ảnh và gọi Gemini AI đọc chỉ số đồng hồ điện
+async function recognizeElectricMeterByAi(roomNumber, file, { oldValue = null, maxDiff = 1000 } = {}) {
+    const compressedFile = await compressImage(file, 1024, 0.75);
+    const formData = new FormData();
+    formData.append('image', compressedFile);
+    if (oldValue !== null && oldValue !== undefined && oldValue !== '') {
+        formData.append('oldValue', oldValue);
+    }
+    formData.append('maxDiff', maxDiff);
+
+    const res = await fetch(`${API_BASE}/rooms/${encodeURIComponent(roomNumber)}/electric-meters/ai-recognize`, {
+        method: 'POST',
+        body: formData
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        throw new Error(data.error || 'Không thể nhận diện tự động');
+    }
+
+    const hasValue = data.meterValue !== '' && data.meterValue !== null && data.meterValue !== undefined;
+    return {
+        success: hasValue,
+        meterValue: hasValue ? data.meterValue : null,
+        message: data.message || 'Không nhận ra chỉ số hợp lệ, vui lòng nhập tay'
+    };
+}
+
 async function previewSelectedMeterImage(event) {
     const file = event.target.files[0];
     if (!file) return;
@@ -837,79 +864,37 @@ async function previewSelectedMeterImage(event) {
     imgEl.style.display = 'block';
     noImgText.style.display = 'none';
 
-    // 2. Nén ảnh trước khi gửi AI + stream tiến độ qua SSE
+    // 2. Gọi chung hàm nhận diện AI giống chức năng đọc đồng hồ điện hàng loạt
     if (aiStatus) {
         aiStatus.style.display = 'block';
         aiStatus.style.color = 'var(--primary)';
-        aiStatus.textContent = '🗜️ Đang nén ảnh tối ưu dung lượng...';
+        aiStatus.textContent = '⏳ Gemini AI đang đọc chỉ số trên đồng hồ...';
     }
 
     try {
-        const compressedFile = await compressImage(file, 1024, 0.75);
-        const formData = new FormData();
-        formData.append('image', compressedFile);
         const oldElecEl = document.getElementById(`old-${roomNumber}`);
-        if (oldElecEl && oldElecEl.value !== '') {
-            formData.append('oldValue', oldElecEl.value);
-        }
+        const oldValue = oldElecEl && oldElecEl.value !== '' ? oldElecEl.value : null;
 
-        const res = await fetch(`${API_BASE}/rooms/${roomNumber}/electric-meters/ai-recognize-stream`, {
-            method: 'POST',
-            headers: { 'Accept': 'text/event-stream' },
-            body: formData
-        });
+        const result = await recognizeElectricMeterByAi(roomNumber, file, { oldValue, maxDiff: 1000 });
 
-        if (!res.ok) {
-            throw new Error('Không thể nhận diện tự động');
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder('utf-8');
-        let buffer = '';
-        let currentEvent = 'message';
-
-        while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-
-            const chunks = buffer.split('\n\n');
-            buffer = chunks.pop() || '';
-
-            for (const chunk of chunks) {
-                let evName = currentEvent;
-                let dataLine = '';
-                for (const line of chunk.split('\n')) {
-                    if (line.startsWith('event:')) evName = line.slice(6).trim();
-                    else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
-                }
-                if (!dataLine) continue;
-                const payload = JSON.parse(dataLine);
-
-                if (evName === 'status' && aiStatus) {
-                    aiStatus.style.color = 'var(--primary)';
-                    aiStatus.textContent = '✨ ' + (payload.message || 'Đang xử lý...');
-                } else if (evName === 'result') {
-                    if (payload.meterValue !== '' && payload.meterValue !== null && payload.meterValue !== undefined) {
-                        valueInput.value = payload.meterValue;
-                        if (aiStatus) {
-                            aiStatus.style.color = 'var(--success)';
-                            aiStatus.textContent = `✅ AI đã đọc được chỉ số: ${payload.meterValue} kWh (Vui lòng kiểm tra lại trước khi lưu)`;
-                        }
-                        log(`Gemini AI nhận diện chỉ số phòng ${roomNumber}: ${payload.meterValue} kWh`);
-                    } else if (aiStatus) {
-                        aiStatus.style.color = 'var(--warning)';
-                        aiStatus.textContent = '⚠️ ' + (payload.message || 'AI chưa đọc rõ số trên ảnh, bạn vui lòng nhập tay nhé.');
-                    }
-                } else if (evName === 'error') {
-                    throw new Error(payload.error || 'Lỗi AI nhận diện');
-                }
+        if (result.success) {
+            valueInput.value = result.meterValue;
+            if (aiStatus) {
+                aiStatus.style.color = 'var(--success)';
+                aiStatus.textContent = `✅ AI đã đọc được chỉ số: ${result.meterValue} kWh (Vui lòng kiểm tra lại trước khi lưu)`;
+            }
+            log(`Gemini AI nhận diện chỉ số phòng ${roomNumber}: ${result.meterValue} kWh`);
+        } else {
+            valueInput.value = '';
+            if (aiStatus) {
+                aiStatus.style.color = 'var(--warning)';
+                aiStatus.textContent = `⚠️ ${result.message}`;
             }
         }
     } catch (err) {
         if (aiStatus) {
             aiStatus.style.color = 'var(--danger)';
-            aiStatus.textContent = '❌ Lỗi đọc tự động: ' + err.message;
+            aiStatus.textContent = '❌ Lỗi AI: ' + err.message;
         }
         log(err.message, true);
     }
@@ -1149,29 +1134,20 @@ async function runBulkAiFill() {
                 fileToSend = new File([blob], `meter_${rNum}.jpg`, { type: blob.type || 'image/jpeg' });
             }
 
-            const compressedFile = await compressImage(fileToSend, 1024, 0.75);
-            const formData = new FormData();
-            formData.append('image', compressedFile);
             const oldElectric = bulkRoomStates[rNum].oldElectric;
-            if (oldElectric !== null && oldElectric !== undefined && oldElectric !== '') {
-                formData.append('oldValue', oldElectric);
-            }
-            formData.append('maxDiff', 1000);
-
-            const res = await fetch(`${API_BASE}/rooms/${encodeURIComponent(rNum)}/electric-meters/ai-recognize`, {
-                method: 'POST',
-                body: formData
+            const result = await recognizeElectricMeterByAi(rNum, fileToSend, {
+                oldValue: oldElectric,
+                maxDiff: 1000
             });
-            const data = await res.json();
 
-            if (res.ok && data.meterValue !== '' && data.meterValue !== null && data.meterValue !== undefined) {
-                valInput.value = data.meterValue;
-                statusEl.innerHTML = `<span style="color:#10b981; font-weight:600;">✅ AI đọc được: ${data.meterValue} kWh</span>`;
+            if (result.success) {
+                valInput.value = result.meterValue;
+                statusEl.innerHTML = `<span style="color:#10b981; font-weight:600;">✅ AI đọc được: ${result.meterValue} kWh</span>`;
                 updateBulkComparison(rNum);
                 successCount++;
             } else {
                 valInput.value = '';
-                statusEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">❌ ${data.message || 'Không nhận ra chỉ số hợp lệ, vui lòng nhập tay'}</span>`;
+                statusEl.innerHTML = `<span style="color:#ef4444; font-weight:600;">❌ ${result.message}</span>`;
                 updateBulkComparison(rNum);
             }
         } catch (err) {
