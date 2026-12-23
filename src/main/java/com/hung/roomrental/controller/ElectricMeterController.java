@@ -28,14 +28,16 @@ public class ElectricMeterController {
     public ResponseEntity<?> uploadMeterReading(
             @PathVariable String roomNumber,
             @RequestParam("billingMonth") String billingMonth,
-            @RequestParam("meterValue") Integer meterValue,
+            @RequestParam(value = "meterValue", required = false) Integer meterValue,
+            @RequestParam(value = "source", required = false) String source,
             @RequestParam("image") MultipartFile image) {
         if (image == null || image.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Vui lòng đính kèm ảnh đồng hồ điện"));
         }
         try {
+            boolean fromWeb = "web".equalsIgnoreCase(source);
             ElectricMeterReading saved = electricMeterService.saveMonthlyReading(
-                    roomNumber, billingMonth, meterValue, image);
+                    roomNumber, billingMonth, meterValue, image, fromWeb);
             return ResponseEntity.ok(saved);
         } catch (EntityNotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));

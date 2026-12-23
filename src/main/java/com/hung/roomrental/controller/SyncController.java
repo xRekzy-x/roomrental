@@ -3,14 +3,18 @@ package com.hung.roomrental.controller;
 import com.hung.roomrental.dto.SyncPushRequest;
 import com.hung.roomrental.entity.*;
 import com.hung.roomrental.repository.*;
+import com.hung.roomrental.service.ElectricMeterService;
 import com.hung.roomrental.service.RoomSequenceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -24,6 +28,7 @@ public class SyncController {
     @Autowired private UtilityBillRepository utilityBillRepo;
     @Autowired private PaymentRepository paymentRepo;
     @Autowired private RoomSequenceService roomSequenceService;
+    @Autowired private ElectricMeterService electricMeterService;
 
     @PostMapping("/push")
     @Transactional(rollbackFor = Exception.class)
@@ -136,7 +141,22 @@ public class SyncController {
             }
 
             if (payload.getUtilityBills() != null && !payload.getUtilityBills().isEmpty()) {
-                utilityBillRepo.saveAll(payload.getUtilityBills());
+                List<UtilityBill> savedBills = utilityBillRepo.saveAll(payload.getUtilityBills());
+                List<UtilityBill> billsToVerify = savedBills.stream()
+                        .filter(b -> b.getNewElectricity() != null)
+                        .toList();
+                if (!billsToVerify.isEmpty()) {
+                    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                electricMeterService.reverifyBillMetersWithAiAsync(billsToVerify);
+                            }
+                        });
+                    } else {
+                        electricMeterService.reverifyBillMetersWithAiAsync(billsToVerify);
+                    }
+                }
             }
 
             if (payload.getPayments() != null && !payload.getPayments().isEmpty()) {

@@ -923,6 +923,7 @@ async function uploadMeterPhoto() {
         const formData = new FormData();
         formData.append('billingMonth', billingMonth);
         formData.append('meterValue', meterValue);
+        formData.append('source', 'web');
         formData.append('image', compressedFile);
 
         const res = await fetch(`${API_BASE}/rooms/${roomNumber}/electric-meters`, {
@@ -1190,6 +1191,7 @@ async function saveAllBulkMeters() {
         const formData = new FormData();
         formData.append('billingMonth', billingMonth);
         formData.append('meterValue', meterValue);
+        formData.append('source', 'web');
         formData.append('image', compressedFile);
 
         try {
