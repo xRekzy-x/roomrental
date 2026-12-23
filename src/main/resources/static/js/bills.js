@@ -939,7 +939,27 @@ async function uploadMeterPhoto() {
 
         const saved = await res.json();
         log(`Đã lưu ảnh đồng hồ điện phòng ${roomNumber} kỳ ${billingMonth} (Chỉ số: ${saved.meterValue}).`);
-        invalidateSwrCache([`utilityBoard_${billingMonth}`]);
+
+        // Tự động cập nhật thẳng số điện mới vào hóa đơn phòng trong DB
+        const billPayload = {
+            roomNumber: roomNumber,
+            billingMonth: billingMonth,
+            oldElectricity: parseInt(document.getElementById(`old-${roomNumber}`)?.value, 10) || 0,
+            newElectricity: parseInt(saved.meterValue, 10) || 0,
+            electricityFee: parseFloat(document.getElementById(`elecFee-${roomNumber}`)?.value) || 3500,
+            waterFee: parseFloat(document.getElementById(`waterFee-${roomNumber}`)?.value) || 15000,
+            internetFee: parseFloat(document.getElementById(`internet-${roomNumber}`)?.value) || 100000,
+            washingMachineFee: parseFloat(document.getElementById(`wash-${roomNumber}`)?.value) || 50000,
+            otherFee: parseFloat(document.getElementById(`other-${roomNumber}`)?.value) || 0,
+            roomPrice: roomPrice
+        };
+        await fetch(`${API_BASE}/utility-bills`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(billPayload)
+        });
+
+        invalidateSwrCache([`utilityBoard_${billingMonth}`, `paymentRoomStatus_${billingMonth}`]);
 
         // Đồng bộ luôn chỉ số điện mới vào dòng hóa đơn tương ứng và tính lại tiền
         const newElecInput = document.getElementById(`new-${roomNumber}`);
@@ -1171,26 +1191,14 @@ async function saveAllBulkMeters() {
     const billingMonth = monthInput && monthInput.value ? monthInput.value : new Date().toISOString().slice(0, 7);
 
     const roomNumbers = Object.keys(bulkRoomStates);
-    const changedRooms = roomNumbers.filter(rNum => {
-        const val = document.getElementById(`bulk-val-${rNum}`).value.trim();
-        if (val === '') return false;
-        const state = bulkRoomStates[rNum];
-        const initialVal = state.meterValue !== null && state.meterValue !== undefined
-            ? String(state.meterValue)
-            : '';
-        const billVal = state.existingNewElec !== null && state.existingNewElec !== undefined
-            ? String(state.existingNewElec)
-            : '';
-        return Boolean(bulkNewFiles[rNum]) || val !== initialVal || val !== billVal;
+    const roomsToSave = roomNumbers.filter(rNum => {
+        const el = document.getElementById(`bulk-val-${rNum}`);
+        return el && el.value.trim() !== '';
     });
-
-    const roomsToSave = changedRooms.length > 0
-        ? changedRooms
-        : roomNumbers.filter(rNum => document.getElementById(`bulk-val-${rNum}`).value.trim() !== '');
 
     if (roomsToSave.length === 0) {
         globalStatus.style.display = 'block';
-        globalStatus.innerHTML = '<span style="color:#f59e0b;">⚠️ Chưa có phòng nào có chỉ số điện để lưu!</span>';
+        globalStatus.innerHTML = '<span style="color:#f59e0b;">⚠️ Chưa có phòng nào nhập chỉ số điện để lưu!</span>';
         return;
     }
 
