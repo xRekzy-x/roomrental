@@ -6,7 +6,7 @@
     <title>Room Rental - Lịch sử thanh toán</title>
     <link rel="stylesheet" href="/css/style.css?v=15">
     <script src="/js/common.js?v=15" defer></script>
-    <script src="/js/payments.js?v=15" defer></script>
+    <script src="/js/payments.js?v=16" defer></script>
 </head>
 <body>
 
@@ -17,10 +17,12 @@
         <div class="card" style="width: 100%;">
             <div class="card-header-flex">
                 <h2>Nhật ký thanh toán tự động (SePay)</h2>
-                <div style="display: flex; gap: 0.5rem;">
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
                     <div class="search-box-container">
                         <input type="text" id="search-input" placeholder="Tìm mã GD, số tiền..." oninput="filterTable('table-payments-body')" class="search-input">
                     </div>
+                    <input type="month" id="payments-month-filter" class="form-control" style="width: auto; min-width: 150px;" onchange="onPaymentsMonthChange()" title="Lọc theo tháng thanh toán">
+                    <button type="button" onclick="clearPaymentsMonthFilter()" class="btn btn-secondary" style="width: auto; padding: 0.5rem 0.75rem;" title="Xem tất cả các tháng">Tất cả</button>
                     <!-- Thêm nút Phòng để chuyển sang trang theo dõi phòng đóng/chưa đóng -->
                     <a href="payment-rooms.html" class="btn btn-primary" style="width: auto; padding: 0.5rem 1rem;">Trạng thái đóng tiền</a>
                     <button onclick="fetchPayments()" class="btn btn-secondary">Làm mới</button>

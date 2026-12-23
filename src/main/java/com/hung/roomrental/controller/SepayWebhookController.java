@@ -86,8 +86,12 @@ public class SepayWebhookController {
     }
 
     @GetMapping("/summary")
-    @Cacheable(value = "payments", key = "'SUMMARY'")
-    public ResponseEntity<PaymentSummaryDto> getPaymentSummary() {
+    @Cacheable(value = "payments", key = "'SUMMARY-' + (#month != null && !#month.isBlank() ? #month : 'ALL')")
+    public ResponseEntity<PaymentSummaryDto> getPaymentSummary(
+            @RequestParam(value = "month", required = false) String month) {
+        if (month != null && !month.isBlank()) {
+            return ResponseEntity.ok(paymentRepo.getPaymentSummaryByMonth(month));
+        }
         return ResponseEntity.ok(paymentRepo.getPaymentSummary());
     }
 

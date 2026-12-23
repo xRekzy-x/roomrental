@@ -28,6 +28,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("SELECT new com.hung.roomrental.dto.PaymentSummaryDto(COALESCE(SUM(p.amount), 0), COUNT(p)) FROM Payment p")
     PaymentSummaryDto getPaymentSummary();
 
+    @Query("SELECT new com.hung.roomrental.dto.PaymentSummaryDto(COALESCE(SUM(p.amount), 0), COUNT(p)) FROM Payment p WHERE p.billingMonth = :month")
+    PaymentSummaryDto getPaymentSummaryByMonth(@Param("month") String month);
+
     @Query("SELECT new com.hung.roomrental.dto.RoomPaidSumDto(p.roomNumber, SUM(p.amount)) FROM Payment p WHERE p.billingMonth = :month AND p.roomNumber IS NOT NULL GROUP BY p.roomNumber")
     List<RoomPaidSumDto> sumPaidByRoomAndMonth(@Param("month") String month);
 }

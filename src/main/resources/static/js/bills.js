@@ -1019,6 +1019,8 @@ async function openBulkMeterModal() {
             const mData = meterMap[rNum];
             bulkRoomStates[rNum] = {
                 roomNumber: rNum,
+                roomPrice: room.price,
+                existingBill: billMap[rNum] || null,
                 existingImageUrl: mData ? (mData.imageUrl || null) : null,
                 meterValue: mData && mData.meterValue != null ? mData.meterValue : '',
                 oldElectric: oldElec,
@@ -1172,10 +1174,14 @@ async function saveAllBulkMeters() {
     const changedRooms = roomNumbers.filter(rNum => {
         const val = document.getElementById(`bulk-val-${rNum}`).value.trim();
         if (val === '') return false;
-        const initialVal = bulkRoomStates[rNum].meterValue !== null && bulkRoomStates[rNum].meterValue !== undefined
-            ? String(bulkRoomStates[rNum].meterValue)
+        const state = bulkRoomStates[rNum];
+        const initialVal = state.meterValue !== null && state.meterValue !== undefined
+            ? String(state.meterValue)
             : '';
-        return Boolean(bulkNewFiles[rNum]) || val !== initialVal;
+        const billVal = state.existingNewElec !== null && state.existingNewElec !== undefined
+            ? String(state.existingNewElec)
+            : '';
+        return Boolean(bulkNewFiles[rNum]) || val !== initialVal || val !== billVal;
     });
 
     const roomsToSave = changedRooms.length > 0
@@ -1190,11 +1196,13 @@ async function saveAllBulkMeters() {
 
     btnSave.disabled = true;
     globalStatus.style.display = 'block';
-    globalStatus.innerHTML = `<span style="color:#2563eb;">💾 Đang lưu dữ liệu cho ${roomsToSave.length} phòng...</span>`;
+    globalStatus.innerHTML = `<span style="color:#2563eb;">💾 Đang lưu dữ liệu & cập nhật số điện cho ${roomsToSave.length} phòng...</span>`;
 
     for (const rNum of roomsToSave) {
         const statusEl = document.getElementById(`bulk-status-${rNum}`);
         const meterValue = document.getElementById(`bulk-val-${rNum}`).value.trim();
+        const parsedMeterVal = parseInt(meterValue, 10);
+        const state = bulkRoomStates[rNum];
 
         const formData = new FormData();
         formData.append('billingMonth', billingMonth);
@@ -1210,11 +1218,50 @@ async function saveAllBulkMeters() {
                 method: 'POST',
                 body: formData
             });
-            if (res.ok) {
-                statusEl.innerHTML = '<span style="color:#10b981; font-weight:600;">✅ Đã lưu thành công!</span>';
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                statusEl.innerHTML = `<span style="color:#ef4444;">❌ Lỗi lưu đồng hồ: ${errData.error || res.statusText}</span>`;
+                continue;
+            }
+
+            // Tự động cập nhật luôn số điện mới vào hóa đơn phòng
+            const existingBill = state.existingBill;
+            const oldElecInput = document.getElementById(`old-${rNum}`);
+            const elecFeeInput = document.getElementById(`elecFee-${rNum}`);
+            const waterFeeInput = document.getElementById(`waterFee-${rNum}`);
+            const internetInput = document.getElementById(`internet-${rNum}`);
+            const washInput = document.getElementById(`wash-${rNum}`);
+            const otherInput = document.getElementById(`other-${rNum}`);
+
+            const billPayload = {
+                roomNumber: rNum,
+                billingMonth: billingMonth,
+                oldElectricity: oldElecInput ? (parseInt(oldElecInput.value, 10) || 0) : (state.oldElectric || 0),
+                newElectricity: parsedMeterVal,
+                electricityFee: elecFeeInput ? (parseFloat(elecFeeInput.value) || 0) : (existingBill?.electricityFee ?? 3500),
+                waterFee: waterFeeInput ? (parseFloat(waterFeeInput.value) || 0) : (existingBill?.waterFee ?? 15000),
+                internetFee: internetInput ? (parseFloat(internetInput.value) || 0) : (existingBill?.internetFee ?? 100000),
+                washingMachineFee: washInput ? (parseFloat(washInput.value) || 0) : (existingBill?.washingMachineFee ?? 50000),
+                otherFee: otherInput ? (parseFloat(otherInput.value) || 0) : (existingBill?.otherFee ?? 0),
+                roomPrice: existingBill?.roomPrice ?? state.roomPrice
+            };
+
+            const billRes = await fetch(`${API_BASE}/utility-bills`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(billPayload)
+            });
+
+            if (billRes.ok) {
+                const newElecInput = document.getElementById(`new-${rNum}`);
+                if (newElecInput) {
+                    newElecInput.value = parsedMeterVal;
+                    recalculateInlineRow(rNum, billPayload.roomPrice);
+                }
+                statusEl.innerHTML = '<span style="color:#10b981; font-weight:600;">✅ Đã lưu & cập nhật số điện vào phòng!</span>';
             } else {
-                const errData = await res.json();
-                statusEl.innerHTML = `<span style="color:#ef4444;">❌ Lỗi lưu: ${errData.error || res.statusText}</span>`;
+                const errText = await billRes.text().catch(() => '');
+                statusEl.innerHTML = `<span style="color:#f59e0b;">⚠️ Đã lưu đồng hồ, lỗi cập nhật hóa đơn: ${errText || billRes.statusText}</span>`;
             }
         } catch (err) {
             statusEl.innerHTML = `<span style="color:#ef4444;">❌ Lỗi kết nối: ${err.message}</span>`;
@@ -1222,7 +1269,7 @@ async function saveAllBulkMeters() {
     }
 
     btnSave.disabled = false;
-    invalidateSwrCache([`utilityBoard_${billingMonth}`]);
+    invalidateSwrCache([`utilityBoard_${billingMonth}`, `paymentRoomStatus_${billingMonth}`]);
     globalStatus.innerHTML = '<span style="color:#10b981; font-weight:600;">✅ Đã cập nhật xong! Đang tải lại bảng hóa đơn...</span>';
 
     setTimeout(() => {

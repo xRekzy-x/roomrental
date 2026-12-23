@@ -4,17 +4,38 @@ let currentPaymentsPage = 0;
 let totalPaymentsPages = 1;
 const PAYMENTS_PAGE_SIZE = 20;
 
+function getSelectedPaymentsMonth() {
+    const monthInput = document.getElementById('payments-month-filter');
+    return monthInput && monthInput.value ? monthInput.value.trim() : '';
+}
+
+function onPaymentsMonthChange() {
+    currentPaymentsPage = 0;
+    fetchPayments(0);
+}
+
+function clearPaymentsMonthFilter() {
+    const monthInput = document.getElementById('payments-month-filter');
+    if (monthInput) monthInput.value = '';
+    currentPaymentsPage = 0;
+    fetchPayments(0);
+}
+
 async function fetchPayments(page = currentPaymentsPage) {
     try {
         const targetPage = Math.max(0, page);
+        const selectedMonth = getSelectedPaymentsMonth();
+        const monthQuery = selectedMonth ? `&month=${encodeURIComponent(selectedMonth)}` : '';
+        const summaryQuery = selectedMonth ? `?month=${encodeURIComponent(selectedMonth)}` : '';
+
         const tbody = document.getElementById('table-payments-body');
         if (tbody && tbody.children.length === 0) {
             renderTableSkeleton('table-payments-body', 7, 6);
         }
 
         const [res, summaryRes] = await Promise.all([
-            fetch(`${API_BASE}/payments?page=${targetPage}&size=${PAYMENTS_PAGE_SIZE}`),
-            fetch(`${API_BASE}/payments/summary`)
+            fetch(`${API_BASE}/payments?page=${targetPage}&size=${PAYMENTS_PAGE_SIZE}${monthQuery}`),
+            fetch(`${API_BASE}/payments/summary${summaryQuery}`)
         ]);
         if (!res.ok) throw new Error('Không thể tải lịch sử giao dịch thanh toán.');
         const pageData = await res.json();
@@ -23,31 +44,35 @@ async function fetchPayments(page = currentPaymentsPage) {
         if (!tbody) return;
         tbody.innerHTML = '';
 
-        const rowsHtml = payments.map(p => {
-            const formattedDate = new Date(p.paymentDate).toLocaleString('vi-VN');
-            const roomDisplay = p.roomNumber
-                ? `Phòng ${p.roomNumber}`
-                : `<span class="status-tag maintenance" style="font-size: 0.75rem; border-radius: 4px; font-weight: bold; text-transform: uppercase;">Chưa gán phòng</span>`;
+        if (payments.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Không có giao dịch thanh toán nào${selectedMonth ? ` trong kỳ ${selectedMonth}` : ''}.</td></tr>`;
+        } else {
+            const rowsHtml = payments.map(p => {
+                const formattedDate = new Date(p.paymentDate).toLocaleString('vi-VN');
+                const roomDisplay = p.roomNumber
+                    ? `Phòng ${p.roomNumber}`
+                    : `<span class="status-tag maintenance" style="font-size: 0.75rem; border-radius: 4px; font-weight: bold; text-transform: uppercase;">Chưa gán phòng</span>`;
 
-            return `
-                <tr>
-                    <td data-label="Giao dịch ID" style="font-family: monospace; font-weight: 600; color: var(--text-muted);">${p.transactionId}</td>
-                    <td data-label="Số phòng" style="font-weight: bold; font-family: monospace;">
-                        <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
-                            <span>${roomDisplay}</span>
-                        </div>
-                    </td>
-                    <td data-label="Hành động">
-                        <button onclick="openAssignRoomModal(${p.id}, '${p.roomNumber || ''}')" class="btn btn-primary" style="font-size: 0.65rem; padding: 2px 6px; width: auto; display: inline-flex;">Gán phòng</button>
-                    </td>
-                    <td data-label="Số tiền đã đóng" style="color: var(--success); font-weight: bold;">+${parseFloat(p.amount).toLocaleString()} đ</td>
-                    <td data-label="Tháng thanh toán" style="font-family: monospace; font-weight: 600;">Tháng ${p.billingMonth.substring(5)}/${p.billingMonth.substring(0,4)}</td>
-                    <td data-label="Ngày giờ nhận tiền">${formattedDate}</td>
-                    <td data-label="Nội dung"><span style="text-align:left!important; font-size: 0.7rem; letter-spacing: 0.05em;">${p.content || '-'}</span></td>
-                </tr>
-            `;
-        });
-        tbody.innerHTML = rowsHtml.join('');
+                return `
+                    <tr>
+                        <td data-label="Giao dịch ID" style="font-family: monospace; font-weight: 600; color: var(--text-muted);">${p.transactionId}</td>
+                        <td data-label="Số phòng" style="font-weight: bold; font-family: monospace;">
+                            <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                                <span>${roomDisplay}</span>
+                            </div>
+                        </td>
+                        <td data-label="Hành động">
+                            <button onclick="openAssignRoomModal(${p.id}, '${p.roomNumber || ''}')" class="btn btn-primary" style="font-size: 0.65rem; padding: 2px 6px; width: auto; display: inline-flex;">Gán phòng</button>
+                        </td>
+                        <td data-label="Số tiền đã đóng" style="color: var(--success); font-weight: bold;">+${parseFloat(p.amount).toLocaleString()} đ</td>
+                        <td data-label="Tháng thanh toán" style="font-family: monospace; font-weight: 600;">Tháng ${p.billingMonth.substring(5)}/${p.billingMonth.substring(0,4)}</td>
+                        <td data-label="Ngày giờ nhận tiền">${formattedDate}</td>
+                        <td data-label="Nội dung"><span style="text-align:left!important; font-size: 0.7rem; letter-spacing: 0.05em;">${p.content || '-'}</span></td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = rowsHtml.join('');
+        }
 
         // Cập nhật trạng thái phân trang
         currentPaymentsPage = pageData.number ?? targetPage;
@@ -399,6 +424,13 @@ async function saveAssignRoom() {
 
 
 document.addEventListener('DOMContentLoaded', () => {
-    if (document.getElementById('table-payments-body')) fetchPayments();
+    if (document.getElementById('table-payments-body')) {
+        const monthInput = document.getElementById('payments-month-filter');
+        if (monthInput && !monthInput.value) {
+            const now = new Date();
+            monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        }
+        fetchPayments(0);
+    }
     if (document.getElementById('table-unpaid-body')) initPaymentRoomsPage();
 });
