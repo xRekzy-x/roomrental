@@ -1,5 +1,8 @@
 package com.hung.roomrental.controller;
 
+import com.hung.roomrental.dto.MeterBoardDto;
+import com.hung.roomrental.dto.PrevElectricityDto;
+import com.hung.roomrental.dto.RoomSummaryDto;
 import com.hung.roomrental.entity.ElectricMeterReading;
 import com.hung.roomrental.repository.ElectricMeterReadingRepository;
 import java.time.YearMonth;
@@ -18,6 +21,10 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+
 
 @RestController
 @RequestMapping("/api/utility-bills")
@@ -74,6 +81,7 @@ public class utilityBillController {
     }
 
     @PostMapping
+    @CacheEvict(value = {"utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> createOrUpdateBill(@RequestBody utilityBill newBill) {
         if (newBill.getRoomNumber() == null || newBill.getRoomNumber().isBlank()) {
             return ResponseEntity.badRequest().body("Số phòng không được bỏ trống.");
@@ -114,6 +122,7 @@ public class utilityBillController {
     }
 
     @DeleteMapping("/{id}")
+    @CacheEvict(value = {"utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> deleteBill(@PathVariable Long id) {
         return billRepo.findById(id).map(b -> {
             billRepo.delete(b);
@@ -123,16 +132,16 @@ public class utilityBillController {
 
     // Thêm endpoint trả về toàn bộ dữ liệu cho bảng Hóa đơn chỉ trong 1 request:
     @GetMapping("/board")
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    public ResponseEntity getUtilityBoard(@RequestParam("month") String month) {
+    @Cacheable(value = "utilityBoard", key = "#month")
+    public ResponseEntity<Map<String, Object>> getUtilityBoard(@RequestParam("month") String month) {
         String prevMonth = YearMonth.parse(month).minusMonths(1).toString();
 
-        List<room> rooms = roomRepo.findAll();
+        List<RoomSummaryDto> rooms = roomRepo.findAllRoomSummaries();
         List<utilityBill> bills = billRepo.findByBillingMonth(month);
-        List<utilityBill> prevBills = billRepo.findByBillingMonth(prevMonth);
-        List<ElectricMeterReading> meters = meterRepo.findByBillingMonth(month);
+        List<PrevElectricityDto> prevBills = billRepo.findPrevElectricityByMonth(prevMonth);
+        List<MeterBoardDto> meters = meterRepo.findBoardMetersByMonth(month);
 
-        Map result = new HashMap();
+        Map<String, Object> result = new HashMap<>();
         result.put("rooms", rooms);
         result.put("bills", bills);
         result.put("prevBills", prevBills);

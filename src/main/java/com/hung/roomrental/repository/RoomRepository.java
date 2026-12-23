@@ -1,5 +1,7 @@
 package com.hung.roomrental.repository;
 
+import com.hung.roomrental.dto.RoomPriceDto;
+import com.hung.roomrental.dto.RoomSummaryDto;
 import com.hung.roomrental.entity.room;
 import com.hung.roomrental.entity.roomStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +19,12 @@ public interface RoomRepository extends JpaRepository<room, String> {
     Optional<room> findByRoomNumber(String roomNumber);
 
     List<room> findByStatus(roomStatus status);
+
+    @Query("SELECT new com.hung.roomrental.dto.RoomSummaryDto(r.roomNumber, r.area, r.price, r.currentRenters, r.currentVehicles, r.status) FROM room r")
+    List<RoomSummaryDto> findAllRoomSummaries();
+
+    @Query("SELECT new com.hung.roomrental.dto.RoomPriceDto(r.roomNumber, r.price) FROM room r")
+    List<RoomPriceDto> findAllRoomPrices();
 
     @Modifying
     @Transactional

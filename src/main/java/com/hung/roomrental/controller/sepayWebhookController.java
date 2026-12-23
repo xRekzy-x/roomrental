@@ -1,5 +1,9 @@
 package com.hung.roomrental.controller;
 
+import com.hung.roomrental.dto.BillTotalDto;
+import com.hung.roomrental.dto.RoomPaidSumDto;
+import com.hung.roomrental.dto.RoomPaymentStatusDto;
+import com.hung.roomrental.dto.RoomPriceDto;
 import com.hung.roomrental.dto.sepayWebhookRequest;
 import com.hung.roomrental.entity.payment;
 import com.hung.roomrental.entity.renter;
@@ -27,6 +31,8 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 @RestController
 @RequestMapping("/api/payments")
 @SuppressWarnings({"rawtypes", "unchecked"})
@@ -47,11 +53,13 @@ public class sepayWebhookController {
     private final String API_KEY = System.getenv("SEPAY_API_KEY");
 
     @GetMapping
+    @Cacheable("payments")
     public List getAllPayments() {
         return paymentRepo.findAll();
     }
 
     @PostMapping("/sepay-webhook")
+    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity handleWebhook(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody sepayWebhookRequest request) {
@@ -126,48 +134,38 @@ public class sepayWebhookController {
     }
 
     @GetMapping("/room-status")
-    public ResponseEntity getRoomPaymentStatus(@RequestParam(value = "month", required = false) String month) {
+    @Cacheable(value = "paymentRoomStatus", key = "#month != null && !#month.isBlank() ? #month : 'CURRENT'")
+    public ResponseEntity<List<RoomPaymentStatusDto>> getRoomPaymentStatus(@RequestParam(value = "month", required = false) String month) {
         if (month == null || month.isBlank()) {
             month = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
         }
 
-        List allRooms = roomRepo.findAll();
-        List payments = paymentRepo.findByBillingMonth(month);
-        List bills = utilityBillRepo.findByBillingMonth(month);
+        List<RoomPriceDto> allRooms = roomRepo.findAllRoomPrices();
+        List<RoomPaidSumDto> paidSums = paymentRepo.sumPaidByRoomAndMonth(month);
+        List<BillTotalDto> billTotals = utilityBillRepo.findBillTotalsByMonth(month);
 
-        Map paidMap = new HashMap();
-        for (Object obj : payments) {
-            payment p = (payment) obj;
-            if (p.getRoomNumber() != null) {
-                BigDecimal currentSum = (BigDecimal) paidMap.getOrDefault(p.getRoomNumber(), BigDecimal.ZERO);
-                paidMap.put(p.getRoomNumber(), currentSum.add(p.getAmount()));
+        Map<String, BigDecimal> paidMap = new HashMap<>();
+        for (RoomPaidSumDto p : paidSums) {
+            if (p.roomNumber() != null && p.totalPaid() != null) {
+                paidMap.put(p.roomNumber(), p.totalPaid());
             }
         }
 
-        Map billTotalMap = new HashMap();
-        for (Object obj : bills) {
-            utilityBill b = (utilityBill) obj;
-            if (b.getRoomNumber() != null && b.getTotalAmount() != null) {
-                billTotalMap.put(b.getRoomNumber(), b.getTotalAmount());
+        Map<String, BigDecimal> billTotalMap = new HashMap<>();
+        for (BillTotalDto b : billTotals) {
+            if (b.roomNumber() != null && b.totalAmount() != null) {
+                billTotalMap.put(b.roomNumber(), b.totalAmount());
             }
         }
 
-        List result = new ArrayList();
-        for (Object obj : allRooms) {
-            room r = (room) obj;
-            BigDecimal totalPaid = (BigDecimal) paidMap.getOrDefault(r.getRoomNumber(), BigDecimal.ZERO);
-
-            BigDecimal defaultPrice = r.getPrice() != null ? r.getPrice() : BigDecimal.ZERO;
-            BigDecimal targetPrice = (BigDecimal) billTotalMap.getOrDefault(r.getRoomNumber(), defaultPrice);
-
+        List<RoomPaymentStatusDto> result = new ArrayList<>(allRooms.size());
+        for (RoomPriceDto r : allRooms) {
+            BigDecimal totalPaid = paidMap.getOrDefault(r.roomNumber(), BigDecimal.ZERO);
+            BigDecimal defaultPrice = r.price() != null ? r.price() : BigDecimal.ZERO;
+            BigDecimal targetPrice = billTotalMap.getOrDefault(r.roomNumber(), defaultPrice);
             boolean isPaid = totalPaid.compareTo(targetPrice) >= 0;
 
-            Map statusMap = new HashMap();
-            statusMap.put("roomNumber", r.getRoomNumber());
-            statusMap.put("price", targetPrice);
-            statusMap.put("totalPaid", totalPaid);
-            statusMap.put("isPaid", isPaid);
-            result.add(statusMap);
+            result.add(new RoomPaymentStatusDto(r.roomNumber(), targetPrice, totalPaid, isPaid));
         }
 
         return ResponseEntity.ok(result);
@@ -229,6 +227,7 @@ public class sepayWebhookController {
     }
 
     @PutMapping("/{id}/assign-room")
+    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity assignRoomToPayment(
             @PathVariable Long id,
             @RequestParam("roomNumber") String roomNumber) {
@@ -250,6 +249,7 @@ public class sepayWebhookController {
     }
 
     @PostMapping("/cash-payment")
+    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity createCashPayment(@RequestBody Map payload) {
         try {
             String roomNumber = (String) payload.get("roomNumber");
@@ -291,6 +291,7 @@ public class sepayWebhookController {
 
     @PostMapping("/room/{roomNumber}/cancel-payments")
     @Transactional
+    @CacheEvict(value = {"payments", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity cancelRoomPayments(
             @PathVariable String roomNumber,
             @RequestParam("month") String month) {

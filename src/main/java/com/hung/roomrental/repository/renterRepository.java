@@ -20,8 +20,17 @@ public interface renterRepository extends JpaRepository<renter, String> {
     @EntityGraph(attributePaths = {"room"})
     List<renter> findAll();
 
+    @Override
+    @EntityGraph(attributePaths = {"room"})
+    Optional<renter> findById(String id);
+
+    @Override
+    @EntityGraph(attributePaths = {"room"})
+    List<renter> findAllById(Iterable<String> ids);
+
     Optional<renter> findByCccdNumber(String cccdNumber);
 
+    @EntityGraph(attributePaths = {"room"})
     List<renter> findByRoomRoomNumber(String roomNumber);
 
     @Query("SELECT COUNT(r) FROM renter r WHERE r.room.roomNumber = :roomNumber")

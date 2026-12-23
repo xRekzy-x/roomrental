@@ -1,5 +1,6 @@
 package com.hung.roomrental.controller;
 
+import com.hung.roomrental.dto.RoomSummaryDto;
 import com.hung.roomrental.entity.renter;
 import com.hung.roomrental.entity.room;
 import com.hung.roomrental.entity.roomStatus;
@@ -12,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,11 +38,13 @@ public class roomController {
     private RoomSequenceService roomSequenceService;
 
     @GetMapping
-    public List<room> getAllRooms() {
-        return roomRepo.findAll();
+    @Cacheable("rooms")
+    public List<RoomSummaryDto> getAllRooms() {
+        return roomRepo.findAllRoomSummaries();
     }
 
     @PostMapping
+    @CacheEvict(value = {"rooms", "utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> createRoom(@RequestBody room newRoom) {
         if (newRoom.getRoomNumber() == null || newRoom.getRoomNumber().isBlank()) {
             return ResponseEntity.badRequest().body("Số phòng không được để trống.");
@@ -57,6 +62,7 @@ public class roomController {
 
     @DeleteMapping("/{roomNumber}")
     @Transactional
+    @CacheEvict(value = {"rooms", "utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<?> deleteRoom(@PathVariable String roomNumber) {
         room r = roomRepo.findById(roomNumber).orElse(null);
         if (r == null) {
@@ -68,6 +74,7 @@ public class roomController {
 
     @PutMapping("/{roomNumber}")
     @Transactional
+    @CacheEvict(value = {"rooms", "utilityBoard", "paymentRoomStatus"}, allEntries = true)
     public ResponseEntity<room> updateRoom(
             @PathVariable String roomNumber,
             @RequestBody room updatedRoom) {

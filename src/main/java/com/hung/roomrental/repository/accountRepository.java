@@ -15,6 +15,10 @@ public interface accountRepository extends JpaRepository<account, Long> {
     @EntityGraph(attributePaths = {"room"})
     List<account> findAll();
 
+    @Override
+    @EntityGraph(attributePaths = {"room"})
+    Optional<account> findById(Long id);
+
     Optional<account> findByUsername(String username);
 
     Optional<account> findByRoomRoomNumber(String roomNumber);
